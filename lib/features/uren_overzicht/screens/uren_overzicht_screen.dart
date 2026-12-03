@@ -4,8 +4,10 @@ import 'package:flutter/cupertino.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../planning/data/hours_draft_service.dart';
+import '../../planning/data/planning_repository.dart';
 import '../../planning/screens/hours_week_screen.dart';
 import '../data/uren_overzicht_service.dart';
+import '../data/week_norm_service.dart';
 import '../models/uren_formaat.dart';
 import '../models/uren_overzicht.dart';
 import '../widgets/uren_widgets.dart';
@@ -22,7 +24,7 @@ class UrenOverzichtScreen extends StatefulWidget {
 
 class _UrenOverzichtScreenState extends State<UrenOverzichtScreen>
     with WidgetsBindingObserver {
-  static const _weekNorm = 40 * 60;
+  int _weekNorm = WeekNormService.instance.huidigeMinuten;
 
   bool _maand = false;
   DateTime _anker = alleenDatum(DateTime.now());
@@ -33,10 +35,16 @@ class _UrenOverzichtScreenState extends State<UrenOverzichtScreen>
   bool _versturen = false;
   int _laadNummer = 0;
 
+  Future<void> _laadWeekNorm() async {
+    final norm = await WeekNormService.instance.weekNormMinuten();
+    if (mounted && norm != _weekNorm) setState(() => _weekNorm = norm);
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _laadWeekNorm();
     _load();
   }
 
@@ -135,6 +143,109 @@ class _UrenOverzichtScreenState extends State<UrenOverzichtScreen>
   Future<void> _registreer([DateTime? datum]) async {
     await HoursWeekScreen.registreer(context, dag: datum ?? _gekozen);
     if (mounted) unawaited(_load(stil: true));
+  }
+
+  /// Indirecte uren die net zijn verwijderd en nog uit Ridder verdwijnen.
+  final Set<String> _verborgen = {};
+
+  DagOverzicht _zonderVerborgen(DagOverzicht d) => _verborgen.isEmpty
+      ? d
+      : DagOverzicht(
+          d.datum,
+          uren: [
+            for (final r in d.uren)
+              if (!_verborgen.contains(r.id)) r,
+          ],
+          kmRegels: d.kmRegels,
+        );
+
+  /// Tik op een indirect urenblok: hetzelfde aanpas-scherm als in het
+  /// bonscherm.
+  Future<void> _indirectBewerk(UrenRegel r) async {
+    final ptId = int.tryParse(r.id.replaceFirst('ridder-', ''));
+    if (ptId == null) return;
+    final keuze = await HoursWeekScreen.bewerkIndirecteUren(
+      context,
+      code: r.werkCode,
+      minuten: r.minuten,
+    );
+    if (keuze == null || !mounted) return;
+    if (keuze.verwijderen) {
+      await _indirectVerwijder(r);
+      return;
+    }
+    final minuten = keuze.minuten;
+    if (minuten == r.minuten) return;
+    await _ridderActie(
+      () => PlanningRepository.instance.updateProjectTime(
+        id: ptId,
+        date: r.datum,
+        duration: Duration(minutes: minuten),
+      ),
+      'Aanpassen mislukt',
+    );
+  }
+
+  Future<bool> _bevestigVerwijder(UrenRegel r) async {
+    final akkoord = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: const Text('Uren verwijderen?'),
+        content: Text(
+          '${urenMetU(r.minuten)} op ${dagKort(r.datum)} wordt ook uit '
+          'Ridder gehaald.',
+        ),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Annuleren'),
+          ),
+          CupertinoDialogAction(
+            isDestructiveAction: true,
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Verwijderen'),
+          ),
+        ],
+      ),
+    );
+    return akkoord == true;
+  }
+
+  Future<void> _indirectVerwijder(UrenRegel r) async {
+    final ptId = int.tryParse(r.id.replaceFirst('ridder-', ''));
+    if (ptId == null) return;
+    setState(() => _verborgen.add(r.id));
+    await _ridderActie(
+      () => PlanningRepository.instance.deleteProjectTime(ptId),
+      'Verwijderen mislukt',
+    );
+    if (mounted) setState(() => _verborgen.remove(r.id));
+  }
+
+  /// Voert een schrijfactie in Ridder uit en laadt het overzicht daarna
+  /// opnieuw, zodat het scherm toont wat er echt staat.
+  Future<void> _ridderActie(Future<void> Function() actie, String fout) async {
+    String? melding;
+    try {
+      await actie();
+    } catch (_) {
+      melding = '$fout. Controleer je verbinding en probeer het opnieuw.';
+    }
+    if (mounted) await _load(stil: true);
+    if (melding == null || !mounted) return;
+    await showCupertinoDialog<void>(
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: const Text('Niet gelukt'),
+        content: Text(melding!),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
   }
 
   /// Verstuurt alle niet-verstuurde uren van de getoonde periode, na
@@ -387,7 +498,9 @@ class _UrenOverzichtScreenState extends State<UrenOverzichtScreen>
     return [
       SamenvattingKaart(
         periode: samen,
-        normMinuten: _maand ? maandNormMinuten(_anker) : _weekNorm,
+        normMinuten: _maand
+            ? maandNormMinuten(_anker) * _weekNorm ~/ WeekNormService.standaardMinuten
+            : _weekNorm,
       ),
       const SizedBox(height: 12),
       if (_maand)
@@ -408,7 +521,14 @@ class _UrenOverzichtScreenState extends State<UrenOverzichtScreen>
         _verstuurStrook(samen),
       ],
       const SizedBox(height: 12),
-      DagDetail(dag: dag, onToevoegen: () => _registreer(dag.datum)),
+      DagDetail(
+        dag: _zonderVerborgen(dag),
+        onToevoegen: () => _registreer(dag.datum),
+        opmaakVoor: (r) => urenBlokOpmaakVoorCode(r.werkCode),
+        onBewerk: _indirectBewerk,
+        onVerwijder: _indirectVerwijder,
+        bevestigVerwijderen: _bevestigVerwijder,
+      ),
     ];
   }
 

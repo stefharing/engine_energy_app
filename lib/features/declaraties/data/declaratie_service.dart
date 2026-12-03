@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import '../../planning/data/test_bon.dart';
 import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -70,6 +71,18 @@ class DeclaratieService {
       Future<void> sla(Declaratie n) async {
         huidig = n;
         await _store.bewaar(monteurId, n);
+      }
+
+      // Declaratie op de testbon: niets naar Ridder, wel als verstuurd tonen.
+      if (TestBon.isTestBon(d.bonId)) {
+        await sla(
+          huidig.copyWith(
+            status: DeclaratieStatus.verstuurd,
+            verstuurdOp: DateTime.now(),
+            wisFout: true,
+          ),
+        );
+        return null;
       }
 
       // Stap 1: factuurkop (hergebruikt bij een nieuwe poging).

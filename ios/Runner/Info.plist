@@ -46,7 +46,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Camera is nodig om barcodes op artikelen te scannen.</string>
+	<string>Camera is nodig om barcodes op artikelen en bonnetjes te scannen.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Nodig voor het selecteren van kassabonnen</string>
 	<key>UIApplicationSceneManifest</key>
@@ -90,6 +90,10 @@
 		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
 	</array>
 </dict>
 </plist>

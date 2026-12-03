@@ -932,8 +932,8 @@ class _MechanicRow extends StatelessWidget {
               child: GestureDetector(
                 onTap: () {
                   if (item is ServiceOrder) {
-                    // Alleen eigen bonnen openen; bonnen van collega's
-                    // zijn wel zichtbaar in de planning.
+                    // Alleen eigen bonnen openen (tenzij je alle bonnen mag zien);
+                    // bonnen van collega's zijn wel zichtbaar in de planning.
                     if (!_isEigenBon(item)) {
                       _toonNietToegewezen(context, item);
                       return;
@@ -1202,8 +1202,10 @@ class _ErrorView extends StatelessWidget {
   }
 }
 
-/// Is deze bon (ook) aan de ingelogde monteur toegewezen?
+/// Mag de ingelogde monteur deze bon openen? Ja als hij eraan is toegewezen,
+/// of als hij alle bonnen mag zien (Wim, Jos en Stef).
 bool _isEigenBon(ServiceOrder order) {
+  if (AuthService.instance.seesAllBonnen) return true;
   final ik = AuthService.instance.currentMechanicId;
   return ik != null && order.isAssignedTo(ik);
 }

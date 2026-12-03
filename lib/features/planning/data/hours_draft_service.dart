@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'test_bon.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
@@ -420,7 +421,7 @@ class HoursDraftService {
     // Artikelen: bij gedeelde opslag eerst "claimen" dat wij afronden, zodat
     // twee monteurs niet tegelijk (en dus dubbel) naar Ridder publiceren.
     final extrasService = ExtrasDraftService.instance;
-    final gedeeld = extrasService.isGedeeld && !tussentijds;
+    final gedeeld = extrasService.isGedeeldVoor(orderId) && !tussentijds;
     final repo = FirestoreBonDraftRepository.instance;
     var geclaimd = false;
     var pendingExtras = <ScannedExtra>[];
@@ -606,7 +607,15 @@ class HoursDraftService {
             e,
       ];
 
-      resultaat = await ServiceRemoteJobOrderRepository.instance
+      resultaat = TestBon.isTestBon(orderId)
+          // Testbon: niets naar Ridder, wel doorlopen alsof het gelukt is.
+          ? JobOrderSubmissionResult(
+              uniqueId: 'testbon',
+              rapportMeegestuurd: bezoekrapport != null,
+              bijlagenAangeboden: 0,
+              bijlagenGeupload: 0,
+            )
+          : await ServiceRemoteJobOrderRepository.instance
           .submitHoursForJobOrder(
             jobOrderId: int.parse(orderId),
             employeeId: mechanicId,

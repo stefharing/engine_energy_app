@@ -41,6 +41,17 @@
 </h1>
 <div class="muted" id="admin"></div>
 
+<div class="bar" id="exact-bar">
+  <strong>Exact Online:</strong> <span id="exact-state" class="muted">…</span>
+  <button id="exact-connect" hidden>Verbind met Exact</button>
+  <input id="exact-code" placeholder="Plak hier de code van de callback-pagina" style="width:280px" hidden>
+  <button id="exact-send" class="primary" hidden>Code gebruiken</button>
+  <button id="exact-off" hidden>Ontkoppel</button>
+  <label id="exact-find" hidden>Zoek boeking op factuurnummer
+    <span><input id="exact-nr" style="width:110px"> <button id="exact-go">Zoek</button></span></label>
+</div>
+<pre id="exact-out" hidden></pre>
+
 <div class="bar">
   <label>Pagina <input id="page" type="number" min="1" value="1" style="width:70px"></label>
   <label>Aantal <input id="size" type="number" min="1" max="200" value="25" style="width:70px"></label>
@@ -210,6 +221,48 @@ async function switchTo(env) {
 
 $('env-test').onclick = () => switchTo('test');
 $('env-live').onclick = () => switchTo('live');
+
+// --- Exact ---
+function exactShow(st) {
+  const connected = st.configured && st.connected;
+  $('exact-state').textContent = !st.configured
+    ? 'niet ingesteld (zie EXACT_* in .env)'
+    : connected ? 'verbonden' : 'niet verbonden';
+  $('exact-connect').hidden = !st.configured || connected;
+  $('exact-code').hidden = $('exact-send').hidden = !st.configured || connected;
+  $('exact-off').hidden = !connected;
+  $('exact-find').hidden = !connected;
+}
+async function exactPost(path, body) {
+  const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Fout ${res.status}`);
+  return data;
+}
+$('exact-connect').onclick = async () => {
+  try { window.open((await api('/api/exact/authorize-url')).url, '_blank'); }
+  catch (e) { setMsg(e.message, true); }
+};
+$('exact-send').onclick = async () => {
+  try {
+    exactShow(await exactPost('/api/exact/code', { code: $('exact-code').value }));
+    $('exact-code').value = '';
+    setMsg('Verbonden met Exact.');
+  } catch (e) { setMsg(e.message, true); }
+};
+$('exact-off').onclick = async () => { exactShow(await exactPost('/api/exact/disconnect')); $('exact-out').hidden = true; };
+$('exact-go').onclick = async () => {
+  const out = $('exact-out');
+  out.hidden = false;
+  out.textContent = 'Zoeken…';
+  try {
+    const data = await api('/api/exact/sales-entries?invoice_number=' + encodeURIComponent($('exact-nr').value.trim()));
+    out.textContent = data.items.length
+      ? JSON.stringify(data, null, 2)
+      : `Geen verkoopboeking gevonden voor dit factuurnummer (administratie ${data.division}).`;
+  } catch (e) { out.textContent = e.message; }
+};
+api('/api/exact/status').then(exactShow).catch((e) => setMsg(e.message, true));
 
 api('/api/config').then(showConfig).catch((e) => setMsg(e.message, true));
 </script>

@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import 'test_bon.dart';
 import '../../../core/api/api_client.dart';
 import '../data/planning_repository.dart' show workActivityIdWork;
 import '../models/job_order_lines.dart';
@@ -112,6 +113,8 @@ class JobOrderService {
     required int appointmentActionId,
     required int employeeId,
   }) async {
+    // Testbon: geen afspraak aanmaken in Ridder.
+    if (appointmentActionId == TestBon.actieId) return 0;
     final dio = ApiClient.instance.dio;
     final response = await dio.get(
       '/crm/appointments',

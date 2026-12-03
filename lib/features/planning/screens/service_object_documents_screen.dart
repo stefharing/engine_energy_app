@@ -1,23 +1,27 @@
 import 'dart:typed_data';
 
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart' show Material, Theme, ThemeData, Colors;
-import 'package:printing/printing.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../widgets/pdf_bekijker.dart';
 import '../data/planning_repository.dart';
 
-/// Lijst met de documenten van een serviceobject. Een tik downloadt het
-/// document uit Ridder en toont het (pdf en afbeeldingen).
+/// Lijst met de documenten van een serviceobject, of (met [jobOrderId]) van
+/// een servicebon. Een tik downloadt het document uit Ridder en toont het
+/// (pdf en afbeeldingen).
 class ServiceObjectDocumentsScreen extends StatefulWidget {
-  final String serviceObjectId;
+  final String? serviceObjectId;
+  final String? jobOrderId;
   final String objectTitel;
 
   const ServiceObjectDocumentsScreen({
     super.key,
-    required this.serviceObjectId,
+    this.serviceObjectId,
+    this.jobOrderId,
     required this.objectTitel,
-  });
+  }) : assert(serviceObjectId != null || jobOrderId != null);
+
+  bool get _vanBon => jobOrderId != null;
 
   @override
   State<ServiceObjectDocumentsScreen> createState() =>
@@ -45,8 +49,13 @@ class _ServiceObjectDocumentsScreenState
   Future<void> _load({bool stil = false}) async {
     if (!stil) setState(() => _laden = true);
     try {
-      final docs = await PlanningRepository.instance
-          .fetchServiceObjectDocuments(widget.serviceObjectId);
+      final docs = widget._vanBon
+          ? await PlanningRepository.instance.fetchJobOrderDocuments(
+              widget.jobOrderId!,
+            )
+          : await PlanningRepository.instance.fetchServiceObjectDocuments(
+              widget.serviceObjectId!,
+            );
       if (!mounted) return;
       setState(() {
         _docs = docs;
@@ -192,7 +201,9 @@ class _ServiceObjectDocumentsScreenState
                       hasScrollBody: false,
                       child: Center(
                         child: Text(
-                          'Geen documenten bij dit object',
+                          widget._vanBon
+                              ? 'Geen documenten bij deze bon'
+                              : 'Geen documenten bij dit object',
                           style: TextStyle(fontSize: 15, color: secundair),
                         ),
                       ),
@@ -238,7 +249,9 @@ class _ServiceObjectDocumentsScreenState
     final (icoon, kleur) = _icoon(ext);
     final datum = _datum(d);
     final bezig = _openId == d['id']?.toString();
+    final isInstructie = d['workinstruction'] == true;
     final meta = [
+      if (isInstructie) 'Werkinstructie',
       if (ext.isNotEmpty) ext.toUpperCase(),
       if (datum.isNotEmpty) datum,
     ].join(' · ');
@@ -275,7 +288,18 @@ class _ServiceObjectDocumentsScreenState
                   ),
                   if (meta.isNotEmpty) ...[
                     const SizedBox(height: 2),
-                    Text(meta, style: TextStyle(fontSize: 13, color: secundair)),
+                    Text(
+                      meta,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: isInstructie
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                        color: isInstructie
+                            ? const Color(0xFFFF6B2B)
+                            : secundair,
+                      ),
+                    ),
                   ],
                 ],
               ),
@@ -321,25 +345,7 @@ class _DocumentViewerScreen extends StatelessWidget {
 
     Widget inhoud;
     if (isPdf) {
-      // PdfPreview is een Material-widget; de app is Cupertino.
-      inhoud = Theme(
-        data: ThemeData(
-          brightness: isDark ? Brightness.dark : Brightness.light,
-          colorSchemeSeed: const Color(0xFFFF6B2B),
-        ),
-        child: Material(
-          color: Colors.transparent,
-          child: PdfPreview(
-            build: (_) async => bytes,
-            pdfFileName: _bestandsnaam,
-            canChangePageFormat: false,
-            canChangeOrientation: false,
-            canDebug: false,
-            allowPrinting: true,
-            allowSharing: true,
-          ),
-        ),
-      );
+      inhoud = PdfBekijker(bytes: bytes, bestandsnaam: _bestandsnaam);
     } else if (isAfb) {
       inhoud = InteractiveViewer(
         maxScale: 6,

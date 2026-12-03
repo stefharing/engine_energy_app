@@ -8,6 +8,7 @@ import '../core/theme/app_colors.dart';
 import '../features/onboarding/onboarding_screen.dart';
 import '../features/planning/screens/week_afsluiten_screen.dart';
 import '../features/uren_overzicht/data/uren_overzicht_service.dart';
+import '../features/uren_overzicht/data/week_norm_service.dart';
 import '../features/uren_overzicht/models/uren_formaat.dart';
 import '../features/uren_overzicht/models/uren_overzicht.dart';
 import '../features/uren_overzicht/screens/uren_overzicht_screen.dart';
@@ -26,16 +27,22 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen>
     with WidgetsBindingObserver {
-  static const _weekNorm = 40 * 60;
+  int _weekNorm = WeekNormService.instance.huidigeMinuten;
 
   PeriodeOverzicht? _periode;
   bool _loading = true;
   String? _error;
 
+  Future<void> _laadWeekNorm() async {
+    final norm = await WeekNormService.instance.weekNormMinuten();
+    if (mounted && norm != _weekNorm) setState(() => _weekNorm = norm);
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _laadWeekNorm();
     _load().then((_) => _controleerVorigeWeek());
   }
 

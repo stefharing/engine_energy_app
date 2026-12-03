@@ -4,9 +4,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../auth/auth_service.dart';
 import '../auth/service_remote_auth_interceptor.dart';
 import 'api_config.dart';
+import 'test_bon_interceptor.dart';
 
 class ApiClient {
   ApiClient._() {
+    // Eerst: aanroepen over de testbon komen nooit bij Ridder.
+    dio.interceptors.add(TestBonInterceptor());
+    serviceRemoteDio.interceptors.add(TestBonInterceptor());
     serviceRemoteDio.interceptors.add(
       ServiceRemoteAuthInterceptor(() => AuthService.instance.currentCredentials),
     );

@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../models/uren_formaat.dart';
+import 'uren_blok.dart';
 import '../models/uren_overzicht.dart';
 
 const urenOranje = AppColors.accent;
@@ -429,120 +430,205 @@ class WeekGrafiek extends StatelessWidget {
   }
 }
 
-/// Wat er op één dag is geregistreerd, met knop om iets toe te voegen.
+/// Wat er op één dag is geregistreerd: een kleine dagtitel en daaronder
+/// dezelfde urenblokken als in het bonscherm (tik om aan te passen, veeg naar
+/// links om te verwijderen), met een knop om iets toe te voegen.
 class DagDetail extends StatelessWidget {
   const DagDetail({
     super.key,
     required this.dag,
     required this.onToevoegen,
+    this.opmaakVoor,
+    this.onBewerk,
+    this.onVerwijder,
+    this.bevestigVerwijderen,
   });
 
   final DagOverzicht dag;
   final VoidCallback onToevoegen;
 
+  /// Icoon, kleur en naam van een indirecte urenregel (uit de uursoort).
+  final UrenBlokOpmaak Function(UrenRegel)? opmaakVoor;
+
+  /// Aanpassen en verwijderen van indirecte uren (uit Ridder). `null` =
+  /// de blokken zijn niet klikbaar.
+  final ValueChanged<UrenRegel>? onBewerk;
+  final ValueChanged<UrenRegel>? onVerwijder;
+  final Future<bool> Function(UrenRegel)? bevestigVerwijderen;
+
+  bool _aanpasbaar(UrenRegel r) =>
+      r.soort == UrenSoort.indirect && r.id.startsWith('ridder-');
+
+  static String _titelDatum(DateTime d) {
+    final dag = dagNamenLang[d.weekday - 1];
+    return '${dag[0].toUpperCase()}${dag.substring(1)} '
+        '${d.day} ${maandNamenLang[d.month - 1]}';
+  }
+
+  Widget _regel(BuildContext context, UrenRegel r) {
+    final duur = urenBlokDuurTekst(r.minuten);
+    if (r.soort == UrenSoort.indirect) {
+      final o =
+          opmaakVoor?.call(r) ??
+          UrenBlokOpmaak(
+            CupertinoIcons.clock_fill,
+            const Color(0xFF5856D6),
+            r.titel ?? 'Indirecte uren',
+          );
+      final aanpasbaar = _aanpasbaar(r);
+      return UrenBlok(
+        key: ValueKey(r.id),
+        icoon: o.icoon,
+        kleur: o.kleur,
+        titel: o.titel,
+        waarde: duur,
+        onTap: aanpasbaar && onBewerk != null ? () => onBewerk!(r) : null,
+        onVerwijder: aanpasbaar && onVerwijder != null
+            ? () => onVerwijder!(r)
+            : null,
+        bevestigVerwijderen: bevestigVerwijderen == null
+            ? null
+            : () => bevestigVerwijderen!(r),
+      );
+    }
+    // Uren op een bon: niet hier aan te passen; wel hun status.
+    final (badge, vergrendeld) = switch (r.status) {
+      UrenStatus.goedgekeurd => ('Verwerkt', true),
+      UrenStatus.wacht => ('Wacht op kantoor', true),
+      UrenStatus.concept => ('Concept', false),
+    };
+    return UrenBlok(
+      key: ValueKey(r.id),
+      icoon: CupertinoIcons.doc_text_fill,
+      kleur: urenOranje,
+      titel: r.titel ?? 'Bon',
+      waarde: duur,
+      vergrendeld: vergrendeld,
+      badge: badge,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return KaartVlak(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-            child: Row(
-              children: [
-                Text(
-                  dagKort(dag.datum),
-                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _titelDatum(dag.datum),
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: subKleur(context),
+                  ),
                 ),
-                const Spacer(),
+              ),
+              if (dag.totaalMinuten > 0)
                 Text(
-                  dag.totaalMinuten > 0 ? urenMetU(dag.totaalMinuten) : '',
-                  style: TextStyle(fontSize: 15, color: subKleur(context)),
+                  urenMetU(dag.totaalMinuten),
+                  style: TextStyle(fontSize: 14, color: subKleur(context)),
                 ),
-              ],
-            ),
+            ],
           ),
-          if (dag.isLeeg)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-              child: Text(
-                'Nog niets geregistreerd',
-                style: TextStyle(fontSize: 15, color: subKleur(context)),
-              ),
-            ),
-          for (final r in dag.uren)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Row(
-                children: [
-                  SoortVlak(soort: r.soort, breedte: 14, hoogte: 14),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          r.titel ?? (r.soort == UrenSoort.indirect ? 'Indirect' : 'Bon'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
-                        ),
-                        const SizedBox(height: 2),
-                        Row(
-                          children: [
-                            StatusStip(r.status, maat: 7),
-                            const SizedBox(width: 6),
-                            Text(
-                              statusTekst(r.status),
-                              style: TextStyle(fontSize: 13, color: subKleur(context)),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  Text(
-                    urenMetU(r.minuten),
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                  ),
-                ],
-              ),
-            ),
-          if (dag.km > 0)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Row(
-                children: [
-                  Icon(CupertinoIcons.car_detailed, size: 16, color: subKleur(context)),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Kilometers',
-                      style: TextStyle(fontSize: 15, color: subKleur(context)),
-                    ),
-                  ),
-                  Text(
-                    kmTekst(dag.km),
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                  ),
-                ],
-              ),
-            ),
+        ),
+        if (dag.isLeeg) _LegeDag(onToevoegen: onToevoegen),
+        for (final r in dag.uren) _regel(context, r),
+        for (final k in dag.kmRegels)
+          UrenBlok(
+            key: ValueKey('km-${k.id}'),
+            icoon: CupertinoIcons.car_fill,
+            kleur: const Color(0xFF007AFF),
+            titel: 'Kilometers',
+            waarde: kmTekst(k.km),
+            vergrendeld: k.verstuurd,
+            badge: k.verstuurd ? 'Verzonden' : null,
+          ),
+        if (!dag.isLeeg)
           CupertinoButton(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
             minimumSize: const Size(44, 44),
+            alignment: Alignment.centerLeft,
             onPressed: onToevoegen,
             child: const Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(CupertinoIcons.add_circled, size: 18),
+                Icon(CupertinoIcons.add_circled, size: 18, color: urenOranje),
                 SizedBox(width: 6),
-                Text('Toevoegen aan deze dag'),
+                Text(
+                  'Toevoegen aan deze dag',
+                  style: TextStyle(color: urenOranje),
+                ),
               ],
             ),
           ),
-        ],
+      ],
+    );
+  }
+}
+
+/// Lege dag: één rustige kaart die je kunt aantikken om uren toe te voegen.
+class _LegeDag extends StatelessWidget {
+  const _LegeDag({required this.onToevoegen});
+  final VoidCallback onToevoegen;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = CupertinoTheme.brightnessOf(context) == Brightness.dark;
+    return Semantics(
+      button: true,
+      label: 'Nog niets geregistreerd, tik om uren toe te voegen',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onToevoegen,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 16),
+          decoration: BoxDecoration(
+            color: urenOranje.withValues(alpha: isDark ? 0.10 : 0.06),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: urenOranje.withValues(alpha: 0.16),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  CupertinoIcons.add,
+                  size: 18,
+                  color: urenOranje,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Nog niets geregistreerd',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: tekstKleur(context),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  const Text(
+                    'Tik om uren toe te voegen',
+                    style: TextStyle(fontSize: 12, color: urenOranje),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -13,6 +13,13 @@ class MicrosoftAuthConfig {
   /// keuzelijst er altijd.
   static const medewerkerskeuzeTonen = false;
 
+  /// Toont naast Microsoft een knop "Inloggen met Google", voor medewerkers
+  /// zonder Microsoft-werkaccount. Het Google-adres moet in Ridder aan de
+  /// medewerker gekoppeld zijn, en (voor Firestore) op de toegestane lijst
+  /// staan; zie `firestore.rules`. Vereist dat Google als aanmeldmethode is
+  /// ingeschakeld in de Firebase-console.
+  static const googleEnabled = true;
+
   /// Tenant-id (Directory ID) van Engine Energy in Microsoft Entra ID.
   /// Te vinden in het Azure-portaal bij de app-registratie. Hiermee kunnen
   /// alleen accounts uit deze organisatie inloggen.

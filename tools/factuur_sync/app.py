@@ -17,6 +17,7 @@ from fastapi import Depends, FastAPI, Query
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel
 
+from exact import ExactAuth, ExactClient, ExactConfig, ExactError, ExactNotConnected, exact_configured
 from ridder import RidderClient, RidderConfig, RidderError, available_environments
 
 load_dotenv(Path(__file__).parent / ".env")
@@ -46,11 +47,40 @@ class EnvironmentBody(BaseModel):
     environment: str
 
 
+class CodeBody(BaseModel):
+    code: str
+
+
+# Exact: één auth-object per proces (tokens staan in .exact_tokens.json).
+_exact: Dict[str, object] = {}
+
+
+def get_exact_auth() -> ExactAuth:
+    if "auth" not in _exact:
+        _exact["auth"] = ExactAuth(ExactConfig.from_env(os.environ))
+    return _exact["auth"]  # type: ignore[return-value]
+
+
+def get_exact_client(auth: ExactAuth = Depends(get_exact_auth)) -> ExactClient:
+    if "client" not in _exact:
+        _exact["client"] = ExactClient(auth)
+    return _exact["client"]  # type: ignore[return-value]
+
+
 @app.exception_handler(RidderError)
 def ridder_error_handler(_request, exc: RidderError) -> JSONResponse:
     return JSONResponse(
         status_code=502,
         content={"error": str(exc), "ridderStatus": exc.status, "body": exc.body, "url": exc.url},
+    )
+
+
+@app.exception_handler(ExactError)
+def exact_error_handler(_request, exc: ExactError) -> JSONResponse:
+    status = 401 if isinstance(exc, ExactNotConnected) else 502
+    return JSONResponse(
+        status_code=status,
+        content={"error": str(exc), "exactStatus": exc.status, "retryAfter": exc.retry_after, "body": exc.body},
     )
 
 
@@ -118,3 +148,36 @@ def document_pdf(document_id: int, client: RidderClient = Depends(get_client)) -
         media_type=doc.content_type,
         headers={"Content-Disposition": f'attachment; filename="{doc.filename}"'},
     )
+
+
+# --- Exact Online (alleen inloggen en zoeken, nog niets schrijven) ----------
+
+@app.get("/api/exact/status")
+def exact_status() -> dict:
+    if not exact_configured(os.environ):
+        return {"configured": False, "connected": False}
+    return {"configured": True, "connected": get_exact_auth().is_connected()}
+
+
+@app.get("/api/exact/authorize-url")
+def exact_authorize_url(auth: ExactAuth = Depends(get_exact_auth)) -> dict:
+    return {"url": auth.authorize_url()}
+
+
+@app.post("/api/exact/code")
+def exact_code(body: CodeBody, auth: ExactAuth = Depends(get_exact_auth)) -> dict:
+    if not body.code.strip():
+        return JSONResponse(status_code=400, content={"error": "Plak eerst de code van de callback-pagina."})
+    auth.exchange_code(body.code)
+    return {"configured": True, "connected": True}
+
+
+@app.post("/api/exact/disconnect")
+def exact_disconnect(auth: ExactAuth = Depends(get_exact_auth)) -> dict:
+    auth.disconnect()
+    return {"configured": True, "connected": False}
+
+
+@app.get("/api/exact/sales-entries")
+def exact_sales_entries(invoice_number: str, client: ExactClient = Depends(get_exact_client)) -> dict:
+    return {"division": client.division(), "items": client.find_sales_entries(invoice_number)}

@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../planning/models/job_order.dart' show ServiceOrder;
 import '../../planning/screens/live_receipt_scanner_screen.dart';
+import '../data/bon_document_scan.dart';
 import '../data/declaratie_service.dart';
 import '../data/receipt_scan.dart';
 import '../models/declaratie.dart';
@@ -71,19 +72,74 @@ class _DeclaratieFormScreenState extends State<DeclaratieFormScreen> {
 
   // ------------------------------------------------------------- scannen
 
-  /// Opent de schermvullende scanner; daar kies je scannen, fotoarchief of
-  /// handmatig (dan blijft alles zoals het is).
+  /// Voegt een bon toe zonder keuzemenu: eerst de documentscanner van iOS
+  /// (VisionKit); is die er niet, dan de live-scanner; lukt ook die niet, dan
+  /// een foto uit het fotoarchief.
   Future<void> _kiesBron() async {
-    final r = await Navigator.of(context).push<LiveReceiptScanResult>(
-      CupertinoPageRoute(
-        fullscreenDialog: true,
-        builder: (_) => const LiveReceiptScannerScreen(),
-      ),
-    );
-    if (r == null || !mounted) return;
+    if (await _scanMetDocumentscanner() || !mounted) return;
+    if (await _liveScanner() || !mounted) return;
+    await _scanFoto(ImageSource.gallery);
+  }
+
+  /// iOS-documentscanner (VisionKit): uitgeknipt, recht beeld. Een lange bon
+  /// kun je in delen scannen; die worden samengevoegd tot één foto.
+  /// Geeft `false` terug als de scanner niet beschikbaar is (dan volgt de
+  /// volgende optie); annuleren telt als afgehandeld.
+  Future<bool> _scanMetDocumentscanner() async {
+    setState(() {
+      _scant = true;
+      _fout = null;
+      _scanMelding = null;
+    });
+    List<String>? delen;
+    try {
+      delen = await BonDocumentScan.scan();
+    } catch (_) {
+      if (mounted) setState(() => _scant = false);
+      return false;
+    }
+    if (delen == null) {
+      if (mounted) setState(() => _scant = false);
+      return true;
+    }
+    try {
+      var gegevens = const BonGegevens();
+      try {
+        gegevens = await ReceiptScan.scanFotos(delen);
+      } catch (_) {
+        // Foto's zijn gelukt; invullen kan ook handmatig.
+      }
+      final pad = await BonDocumentScan.samenvoegen(delen);
+      if (mounted) _pasToe(gegevens, File(pad));
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _scant = false;
+          _fout = 'Scannen mislukt. Probeer het opnieuw of vul het handmatig in.';
+        });
+      }
+    }
+    return true;
+  }
+
+  /// De oude live-scanner (camera met herkenning tijdens het scannen).
+  /// Geeft `false` als de scanner niet te openen is (dan volgt het fotoarchief).
+  Future<bool> _liveScanner() async {
+    LiveReceiptScanResult? r;
+    try {
+      r = await Navigator.of(context).push<LiveReceiptScanResult>(
+        CupertinoPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => const LiveReceiptScannerScreen(),
+        ),
+      );
+    } catch (_) {
+      return false;
+    }
+    if (r == null || !mounted) return true;
     switch (r.bron) {
       case BonScanBron.handmatig:
-        return;
+        return true;
       case BonScanBron.galerij:
         await _scanFoto(ImageSource.gallery);
       case BonScanBron.scan:
@@ -102,6 +158,7 @@ class _DeclaratieFormScreenState extends State<DeclaratieFormScreen> {
         }
         if (mounted) _pasToe(gegevens, foto);
     }
+    return true;
   }
 
   Future<void> _scanFoto(ImageSource bron) async {
@@ -431,7 +488,7 @@ class _DeclaratieFormScreenState extends State<DeclaratieFormScreen> {
                                   Text(
                                     heeftFoto
                                         ? 'Wordt als bijlage meegestuurd'
-                                        : 'Vult bedrag en datum voor je in',
+                                        : 'Lange bon? Scan hem in delen, totaal als laatste',
                                     style: TextStyle(fontSize: 13, color: secundair),
                                   ),
                                 ],
@@ -449,6 +506,20 @@ class _DeclaratieFormScreenState extends State<DeclaratieFormScreen> {
                                 ),
                               ),
                           ],
+                        ),
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: CupertinoButton(
+                        padding: const EdgeInsets.fromLTRB(8, 8, 4, 0),
+                        minimumSize: Size.zero,
+                        onPressed: _scant || _bezig
+                            ? null
+                            : () => _scanFoto(ImageSource.gallery),
+                        child: const Text(
+                          'Of kies een foto uit je fotoarchief',
+                          style: TextStyle(fontSize: 13),
                         ),
                       ),
                     ),

@@ -10,6 +10,7 @@ class RidderUren {
     required this.soort,
     this.bonId,
     this.titel,
+    this.werkCode,
   });
 
   final String id;
@@ -18,6 +19,7 @@ class RidderUren {
   final UrenSoort soort;
   final String? bonId;
   final String? titel;
+  final String? werkCode;
 }
 
 /// Een urenkaart uit de app (lokaal of Firestore); altijd op een bon.
@@ -67,6 +69,7 @@ List<UrenRegel> voegUrenSamen({
         status: UrenStatus.goedgekeurd,
         bonId: r.bonId,
         titel: r.titel,
+        werkCode: r.werkCode,
       ),
     );
     if (r.soort == UrenSoort.project && r.bonId != null) {

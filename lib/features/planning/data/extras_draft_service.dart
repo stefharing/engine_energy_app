@@ -11,6 +11,7 @@ import '../../bon_sync/data/bon_draft_repository.dart';
 import '../../bon_sync/data/firestore_bon_draft_repository.dart';
 import '../../bon_sync/models/bon_regel.dart';
 import '../models/scanned_extra.dart';
+import 'test_bon.dart';
 
 /// Eén plek voor de extra (niet door kantoor geplande) artikelen van een
 /// bon, zodat [PartsListScreen], [UsedMaterialsScreen], [BonDetailScreen]
@@ -53,6 +54,13 @@ class ExtrasDraftService {
   /// Worden artikelen gedeeld via Firestore, of alleen lokaal bewaard?
   bool get isGedeeld => FirebaseBootstrap.isSignedIn;
 
+  /// Gedeeld via Firestore, behalve de testbon: die blijft lokaal.
+  bool _gedeeld(String orderId) =>
+      isGedeeld && !TestBon.isTestBon(orderId);
+
+  /// Idem als [isGedeeld], maar voor één bon.
+  bool isGedeeldVoor(String orderId) => _gedeeld(orderId);
+
   /// Hoort [extra] bij de monteur die nu is ingelogd? Alleen die regels
   /// worden opgehoogd bij opnieuw scannen van hetzelfde artikel.
   bool isVanMij(ScannedExtra extra) =>
@@ -63,7 +71,7 @@ class ExtrasDraftService {
 
   /// Live lijst artikelen van de bon (van alle monteurs), oudste eerst.
   Stream<List<ScannedExtra>> watch(String orderId) async* {
-    if (!isGedeeld) {
+    if (!_gedeeld(orderId)) {
       yield await _leesLokaal(orderId);
       yield* _lokaleController(orderId).stream;
       return;
@@ -76,7 +84,7 @@ class ExtrasDraftService {
 
   /// Eenmalig de huidige artikelen ophalen.
   Future<List<ScannedExtra>> load(String orderId) async {
-    if (!isGedeeld) return _leesLokaal(orderId);
+    if (!_gedeeld(orderId)) return _leesLokaal(orderId);
     await migreer(orderId);
     return _naarExtras(orderId, await _repo.haalRegels(orderId));
   }
@@ -105,7 +113,7 @@ class ExtrasDraftService {
       monteurId: ik.id,
       monteurNaam: ik.naam,
     );
-    if (!isGedeeld) {
+    if (!_gedeeld(orderId)) {
       debugPrint(
         '[Firebase] artikel alleen LOKAAL opgeslagen '
         '(Firebase gestart: ${FirebaseBootstrap.isReady}, '
@@ -129,7 +137,7 @@ class ExtrasDraftService {
 
   /// Slaat een gewijzigd aantal van een bestaand artikel op.
   Future<void> bewaar(String orderId, ScannedExtra extra) async {
-    if (!isGedeeld) {
+    if (!_gedeeld(orderId)) {
       final lijst = await _leesLokaal(orderId);
       await _schrijfLokaal(orderId, [
         for (final e in lijst) e.regelId == extra.regelId ? extra : e,
@@ -146,7 +154,7 @@ class ExtrasDraftService {
 
   /// Verwijdert een artikel (voor iedereen op de bon).
   Future<void> verwijder(String orderId, ScannedExtra extra) async {
-    if (!isGedeeld) {
+    if (!_gedeeld(orderId)) {
       final lijst = await _leesLokaal(orderId);
       await _schrijfLokaal(orderId, [
         for (final e in lijst)
@@ -178,7 +186,7 @@ class ExtrasDraftService {
   /// wordt onthouden, zodat hij nooit twee keer wordt overgezet. De lokale
   /// gegevens blijven staan (niets gaat verloren).
   Future<void> migreer(String orderId) async {
-    if (!isGedeeld) return;
+    if (!_gedeeld(orderId)) return;
     final ik = AuthService.instance.currentEmployee;
     if (ik == null) return;
     final prefs = await SharedPreferences.getInstance();

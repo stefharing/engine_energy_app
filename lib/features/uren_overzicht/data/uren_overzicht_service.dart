@@ -126,6 +126,7 @@ class UrenOverzichtService {
           soort: bonId == null ? UrenSoort.indirect : UrenSoort.project,
           bonId: bonId,
           titel: bonId == null ? soortNaam?.toString() : null,
+          werkCode: w is Map ? (w['code'] as String?)?.trim() : null,
         ),
       );
     }

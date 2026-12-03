@@ -106,6 +106,7 @@ class _BonDetailScreenState extends State<BonDetailScreen> {
 
   /// Declaraties op deze bon, en hoeveel daarvan nog op verzenden wachten.
   int _declaratieCount = 0;
+  int? _bonDocumentCount;
   int _declaratieWacht = 0;
 
   @override
@@ -113,6 +114,7 @@ class _BonDetailScreenState extends State<BonDetailScreen> {
     super.initState();
     _load();
     _loadDeclaraties();
+    _loadBonDocumenten();
     // Toon navbar-titel zodra de titel in de hero voorbij scrolt
     _scrollCtrl.addListener(() {
       final show = _scrollCtrl.offset > 110;
@@ -204,6 +206,25 @@ class _BonDetailScreenState extends State<BonDetailScreen> {
         _totalKm = km;
       });
     }
+  }
+
+  Future<void> _loadBonDocumenten() async {
+    final n = await PlanningRepository.instance.fetchJobOrderDocumentCount(
+      _order.id,
+    );
+    if (mounted) setState(() => _bonDocumentCount = n);
+  }
+
+  Future<void> _openBonDocumenten() async {
+    await Navigator.of(context).push<void>(
+      CupertinoPageRoute<void>(
+        builder: (_) => ServiceObjectDocumentsScreen(
+          jobOrderId: _order.id,
+          objectTitel: _order.title,
+        ),
+      ),
+    );
+    if (mounted) _loadBonDocumenten();
   }
 
   Future<void> _loadDeclaraties() async {
@@ -764,6 +785,16 @@ class _BonDetailScreenState extends State<BonDetailScreen> {
                   ),
                 ),
 
+                // ── Documenten bij de bon ─────────────────────────────────
+                const SliverToBoxAdapter(child: SizedBox(height: 20)),
+                SliverToBoxAdapter(child: _SectionLabel('Documenten')),
+                SliverToBoxAdapter(
+                  child: _BonDocumentenRij(
+                    aantal: _bonDocumentCount,
+                    onTap: _openBonDocumenten,
+                  ),
+                ),
+
                 // ── Object ────────────────────────────────────────────────
                 if (order.serviceObjectId != null) ...[
                   const SliverToBoxAdapter(child: SizedBox(height: 20)),
@@ -811,6 +842,73 @@ class _BonDetailScreenState extends State<BonDetailScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// ─── Documenten bij de bon ─────────────────────────────────────────────────────
+
+/// Rij onder "Documenten": opent de documenten die kantoor in Ridder aan
+/// deze servicebon heeft gehangen (werkinstructies staan bovenaan).
+class _BonDocumentenRij extends StatelessWidget {
+  final int? aantal;
+  final VoidCallback onTap;
+
+  const _BonDocumentenRij({required this.aantal, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final secundair = CupertinoColors.secondaryLabel.resolveFrom(context);
+    final tekst = aantal == null
+        ? 'Documenten bij deze bon'
+        : aantal == 0
+        ? 'Geen documenten bij deze bon'
+        : aantal == 1
+        ? '1 document bij deze bon'
+        : '$aantal documenten bij deze bon';
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          decoration: BoxDecoration(
+            color: AppColors.card.resolveFrom(context),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.border.resolveFrom(context)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFF6B2B).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  CupertinoIcons.doc_on_doc,
+                  size: 18,
+                  color: Color(0xFFFF6B2B),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  tekst,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: CupertinoColors.label.resolveFrom(context),
+                  ),
+                ),
+              ),
+              Icon(CupertinoIcons.chevron_right, size: 14, color: secundair),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -2119,48 +2217,6 @@ BoxDecoration _kaartDecoratie(BuildContext context, double radius) =>
       border: Border.all(color: AppColors.border.resolveFrom(context)),
     );
 
-class _Tegel extends StatelessWidget {
-  final String label;
-  final String value;
-  final bool cijfers;
-
-  const _Tegel({required this.label, required this.value, this.cijfers = false});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: _kaartDecoratie(context, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              color: CupertinoColors.secondaryLabel.resolveFrom(context),
-            ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: CupertinoColors.label.resolveFrom(context),
-              fontFeatures: cijfers
-                  ? const [FontFeature.tabularFigures()]
-                  : null,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// De "Klus"-tegels: type service, ordernummer en de monteurs.
 class _KlusTegels extends StatelessWidget {
   final ServiceOrder order;
   final List<ServicePerson> monteurs;
@@ -2175,13 +2231,7 @@ class _KlusTegels extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tegels = <Widget>[
-      if (order.serviceType.isNotEmpty)
-        _Tegel(label: 'Type service', value: order.serviceType),
-      if (order.orderNumber.isNotEmpty)
-        _Tegel(label: 'Ordernummer', value: order.orderNumber, cijfers: true),
-    ];
-    if (tegels.isEmpty && monteurs.isEmpty) return const SizedBox.shrink();
+    if (monteurs.isEmpty) return const SizedBox.shrink();
 
     final ring = AppColors.card.resolveFrom(context);
     final tonen = monteurs.take(4).toList();
@@ -2190,22 +2240,6 @@ class _KlusTegels extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(
         children: [
-          // Een tegel die alleen op een rij staat pakt de volle breedte.
-          if (tegels.length == 2)
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: tegels[0]),
-                  const SizedBox(width: 8),
-                  Expanded(child: tegels[1]),
-                ],
-              ),
-            )
-          else if (tegels.length == 1)
-            tegels[0],
-          if (tegels.isNotEmpty && monteurs.isNotEmpty)
-            const SizedBox(height: 8),
           if (monteurs.isNotEmpty)
             Container(
               width: double.infinity,
@@ -2280,6 +2314,7 @@ class _KlusTegels extends StatelessWidget {
                 ],
               ),
             ),
+
         ],
       ),
     );

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Exact Online - autorisatiecode</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 3rem auto; padding: 0 1rem; color: #222; }
+  textarea { width: 100%; height: 6rem; font-family: monospace; font-size: 14px; padding: .5rem; box-sizing: border-box; }
+  button { padding: .5rem 1rem; font-size: 1rem; cursor: pointer; }
+  .fout { color: #b00020; }
+  .klein { color: #666; font-size: .9rem; }
+</style>
+</head>
+<body>
+<h1>Exact Online</h1>
+<div id="inhoud"></div>
+<script>
+  const p = new URLSearchParams(location.search);
+  const el = document.getElementById('inhoud');
+  const code = p.get('code');
+  const fout = p.get('error');
+  function tekst(tag, t, cls) { const e = document.createElement(tag); e.textContent = t; if (cls) e.className = cls; el.appendChild(e); return e; }
+  if (fout) {
+    tekst('p', 'Exact gaf een fout terug: ' + fout, 'fout');
+    if (p.get('error_description')) tekst('p', p.get('error_description'), 'fout');
+  } else if (code) {
+    tekst('p', 'Autorisatiecode (kopieer en plak in de factuur_sync-tool):');
+    const ta = document.createElement('textarea'); ta.readOnly = true; ta.value = code; el.appendChild(ta);
+    const b = tekst('button', 'Kopieer');
+    b.onclick = () => { ta.select(); navigator.clipboard.writeText(code); b.textContent = 'Gekopieerd'; };
+    tekst('p', 'Deze code is maar kort geldig en werkt maar één keer. Plak hem meteen in de tool.', 'klein');
+    history.replaceState(null, '', location.pathname);   // haalt de code uit de adresbalk
+  } else {
+    tekst('p', 'Geen code ontvangen. Start de koppeling vanuit de factuur_sync-tool.');
+  }
+</script>
+</body>
+</html>

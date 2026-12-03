@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/auth/auth_service.dart';
 import '../features/planning/data/planning_repository.dart';
+import '../features/planning/data/test_bon.dart';
 import '../features/planning/models/job_order.dart'
     show ServiceOrder, ServicePerson;
 import '../features/planning/screens/bon_detail_screen.dart';
@@ -51,7 +52,7 @@ class _ProjectenScreenState extends State<ProjectenScreen> {
   Future<void> _loadCompletedIds() async {
     final prefs = await SharedPreferences.getInstance();
     final ids = <String>{
-      for (final o in _orders)
+      for (final o in [..._orders, if (TestBon.beschikbaar) TestBon.order()])
         if (prefs.getBool(bonCompletedKey(o.id)) ?? false) o.id,
     };
     if (mounted) setState(() => _completedIds = ids);
@@ -397,6 +398,8 @@ class _Body extends StatelessWidget {
           return bd.compareTo(ad);
         });
 
+    final toonTestbon = TestBon.beschikbaar;
+
     return CustomScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
@@ -447,7 +450,19 @@ class _Body extends StatelessWidget {
             ),
           ),
 
-        if (orders.isEmpty)
+        // Testbon: alleen in de testomgeving, altijd bovenaan.
+        if (toonTestbon)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: _TestbonSectie(
+                completed: completedIds.contains(TestBon.id),
+                onTap: () => onOpenBon(TestBon.order()),
+              ),
+            ),
+          ),
+
+        if (orders.isEmpty && !toonTestbon)
           SliverFillRemaining(
             child: Center(
               child: Text(
@@ -468,6 +483,85 @@ class _Body extends StatelessWidget {
         ],
 
         const SliverToBoxAdapter(child: SizedBox(height: 24)),
+      ],
+    );
+  }
+}
+
+// ─── Testbon ───────────────────────────────────────────────────────────────────
+
+/// Kaart met de gemockte testbon (alleen in de testomgeving).
+class _TestbonSectie extends StatelessWidget {
+  final bool completed;
+  final VoidCallback onTap;
+
+  const _TestbonSectie({required this.completed, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final secundair = CupertinoColors.secondaryLabel.resolveFrom(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFF9F0A),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: const Text(
+                  'TEST',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: CupertinoColors.white,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Oefenbon: er gaat niets naar Ridder of de server',
+                  style: TextStyle(fontSize: 12, color: secundair),
+                ),
+              ),
+            ],
+          ),
+        ),
+        _OrderCard(order: TestBon.order(), completed: completed, onTap: onTap),
+        CupertinoButton(
+          padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+          minimumSize: Size.zero,
+          onPressed: () async {
+            await TestBon.reset();
+            if (context.mounted) {
+              await showCupertinoDialog<void>(
+                context: context,
+                builder: (_) => CupertinoAlertDialog(
+                  title: const Text('Testbon gewist'),
+                  content: const Text(
+                    'Uren, materiaal, handtekening en rapport van de testbon '
+                    'zijn van dit toestel verwijderd.',
+                  ),
+                  actions: [
+                    CupertinoDialogAction(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('OK'),
+                    ),
+                  ],
+                ),
+              );
+            }
+          },
+          child: const Text(
+            'Testbon opnieuw beginnen',
+            style: TextStyle(fontSize: 13),
+          ),
+        ),
       ],
     );
   }

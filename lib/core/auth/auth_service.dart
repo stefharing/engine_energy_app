@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -10,6 +11,7 @@ import 'employee.dart';
 import 'employee_repository.dart';
 import '../firebase/firebase_bootstrap.dart';
 import 'microsoft_auth_config.dart';
+import '../../features/meldingen/data/push_service.dart';
 
 enum LoginFailureReason { invalidCredentials, network }
 
@@ -54,11 +56,17 @@ class AuthService {
   int? get currentMechanicId => _employee?.id;
 
   /// Medewerkers die in het bonnenscherm de bonnen van iedereen mogen zien
-  /// (op naam, want de ids verschillen per administratie).
+  /// (op naam, want de ids verschillen per administratie). In het bonnenscherm
+  /// staat dan een schakelaar tussen "Alle bonnen" en alleen de eigen.
   static const _alleBonnenNamen = {'wim boekestijn', 'jos weterings'};
 
-  bool get seesAllBonnen =>
-      _alleBonnenNamen.contains(_employee?.name.trim().toLowerCase());
+  bool get seesAllBonnen {
+    final naam = _employee?.name.trim().toLowerCase() ?? '';
+    if (_alleBonnenNamen.contains(naam)) return true;
+    // Stef Haring (in Ridder: "Steffan Martinus Maria Haring"); op delen van
+    // de naam, zodat een andere schrijfwijze ook werkt.
+    return naam.contains('haring') && naam.contains('stef');
+  }
 
   /// Loads any previously-saved credentials/employee from the Keychain into
   /// memory. Call once at app startup, before rendering the login/home
@@ -75,6 +83,7 @@ class AuthService {
       await CredentialsStore.instance.clear();
     }
     isLoggedInListenable.value = isLoggedIn;
+    if (isLoggedIn) unawaited(PushService.instance.start());
   }
 
   /// Zolang de oude medewerkerskeuze aanstaat blijft die werken (zonder
@@ -111,6 +120,32 @@ class AuthService {
     }
   }
 
+  /// Logt in met een Google-account en zoekt de bijbehorende monteur in
+  /// Ridder op e-mailadres (het Google-adres moet daar aan de medewerker
+  /// gekoppeld zijn). Zelfde foutafhandeling als [loginWithMicrosoft].
+  Future<void> loginWithGoogle() async {
+    final result = await FirebaseBootstrap.signInWithGoogle();
+    try {
+      final Employee? employee;
+      try {
+        employee = await EmployeeRepository.instance.findByEmails(result.emails);
+      } on DioException {
+        throw LoginException(LoginFailureReason.network);
+      }
+      if (employee == null) {
+        final adres = result.emails.isEmpty ? '' : ' (${result.emails.first})';
+        throw GoogleLoginException(
+          'Je Google-account$adres is niet gekoppeld aan een monteur in '
+          'Ridder. Neem contact op met kantoor.',
+        );
+      }
+      await login(employee);
+    } catch (_) {
+      await FirebaseBootstrap.signOut();
+      rethrow;
+    }
+  }
+
   /// Calls `GET /ServiceRemote/login` (see the class doc for why its
   /// response is otherwise unused) and, if reachable, stores [employee] —
   /// picked on the login screen — as who's logged in.
@@ -134,6 +169,7 @@ class AuthService {
     isLoggedInListenable.value = true;
     await CredentialsStore.instance.save(_credentials!);
     await CredentialsStore.instance.saveEmployee(_employee!);
+    unawaited(PushService.instance.start());
   }
 
   /// Re-hits `GET /ServiceRemote/login` with the already-stored credentials,
@@ -187,6 +223,7 @@ class AuthService {
 
   /// Clears the in-memory and Keychain-stored credentials/employee.
   Future<void> logout() async {
+    await PushService.instance.stop();
     _credentials = null;
     _employee = null;
     isLoggedInListenable.value = false;

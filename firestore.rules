@@ -15,7 +15,15 @@ service cloud.firestore {
 
     function ingelogd() {
       return request.auth != null
-        && request.auth.token.firebase.sign_in_provider == 'microsoft.com';
+        && (
+          request.auth.token.firebase.sign_in_provider == 'microsoft.com'
+          // Google-accounts zijn niet aan een tenant gebonden: alleen
+          // geverifieerde adressen die in de collectie `toegestaneEmails`
+          // staan (document-id = e-mailadres in kleine letters) komen binnen.
+          || (request.auth.token.firebase.sign_in_provider == 'google.com'
+              && request.auth.token.email_verified == true
+              && exists(/databases/$(database)/documents/toegestaneEmails/$(request.auth.token.email.lower())))
+        );
     }
 
     function bonPad(bonId) {
@@ -127,5 +135,23 @@ service cloud.firestore {
         allow delete: if false;
       }
     }
+
+    // Toestellen die pushmeldingen van kantoor willen ontvangen. Document-id =
+    // Firebase-token. De webapp in tools/meldingen leest ze met de
+    // beheerssleutel; de app mag alleen schrijven en verwijderen.
+    match /meldingTokens/{token} {
+      allow create, update: if ingelogd()
+        && request.resource.data.keys().hasOnly([
+             'medewerkerId', 'naam', 'voornaam', 'roepnaam',
+             'administratie', 'platform', 'bijgewerktOp'])
+        && request.resource.data.medewerkerId is int
+        && request.resource.data.naam is string
+        && request.resource.data.voornaam is string;
+      allow delete: if ingelogd();
+      allow read: if false;
+    }
+
+    // Groepen, planning en logboek van de meldingen-webapp: alleen via de
+    // beheerssleutel (geen toegang vanuit de app).
   }
 }

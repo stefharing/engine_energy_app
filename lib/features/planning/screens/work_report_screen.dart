@@ -9,7 +9,6 @@ import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
-import '../data/work_report_snippets.dart';
 import '../data/work_report_storage.dart';
 import '../models/job_order.dart';
 import '../models/work_report_draft.dart';
@@ -57,10 +56,6 @@ class _WorkReportScreenState extends State<WorkReportScreen> {
   List<String> _photoPaths = [];
   List<WorkReportDocumentRef> _documents = [];
   WorkReportStatus _status = WorkReportStatus.draft;
-
-  List<String> _workSnippets = const [];
-  List<String> _beginSnippets = const [];
-  List<String> _aanbevSnippets = const [];
 
   bool _loading = true;
   bool _justSaved = false;
@@ -115,7 +110,6 @@ class _WorkReportScreenState extends State<WorkReportScreen> {
     _recommendationsCtrl = TextEditingController()
       ..addListener(_onFieldChanged);
     _loadDraft();
-    _loadSnippets();
   }
 
   @override
@@ -129,18 +123,6 @@ class _WorkReportScreenState extends State<WorkReportScreen> {
       c.dispose();
     }
     super.dispose();
-  }
-
-  Future<void> _loadSnippets() async {
-    final work = await WorkReportSnippets.forField('workDescription');
-    final begin = await WorkReportSnippets.forField('startingSituation');
-    final aanbev = await WorkReportSnippets.forField('recommendations');
-    if (!mounted) return;
-    setState(() {
-      _workSnippets = work;
-      _beginSnippets = begin;
-      _aanbevSnippets = aanbev;
-    });
   }
 
   /// Same debounced autosave as before, plus an immediate rebuild so the
@@ -157,34 +139,7 @@ class _WorkReportScreenState extends State<WorkReportScreen> {
   /// used by every section page's back button, and by the hardware/swipe
   /// back gesture via the [PopScope] in [build].
   void _closeStep() {
-    _recordSnippetForOpenStep();
     setState(() => _openStepIndex = null);
-  }
-
-  /// Learns the text just entered on sections 0/1/3 as a snippet, so it can
-  /// be offered back as a chip on a future report. Findings and
-  /// attachments aren't plain-text fields, so they're not part of this.
-  void _recordSnippetForOpenStep() {
-    switch (_openStepIndex) {
-      case 0:
-        WorkReportSnippets.recordUsage(
-          'workDescription',
-          _workDescriptionCtrl.text,
-        );
-        break;
-      case 1:
-        WorkReportSnippets.recordUsage(
-          'startingSituation',
-          _startingSituationCtrl.text,
-        );
-        break;
-      case 3:
-        WorkReportSnippets.recordUsage(
-          'recommendations',
-          _recommendationsCtrl.text,
-        );
-        break;
-    }
   }
 
   Future<void> _saveReport() async {
@@ -293,12 +248,6 @@ class _WorkReportScreenState extends State<WorkReportScreen> {
     _savedBadgeTimer = Timer(const Duration(seconds: 2), () {
       if (mounted) setState(() => _justSaved = false);
     });
-  }
-
-  void _appendSnippet(TextEditingController ctrl, String snippet) {
-    final current = ctrl.text;
-    ctrl.text = current.trim().isEmpty ? snippet : '$current\n$snippet';
-    ctrl.selection = TextSelection.collapsed(offset: ctrl.text.length);
   }
 
   void _addFinding() {
@@ -502,8 +451,6 @@ class _WorkReportScreenState extends State<WorkReportScreen> {
           placeholder: 'Wat is er uitgevoerd?',
           cardBg: cardBg,
           borderColor: borderColor,
-          snippets: _workSnippets,
-          onSnippetTap: (s) => _appendSnippet(_workDescriptionCtrl, s),
           onAttach: _addAttachmentMenu,
         );
       case 1:
@@ -514,8 +461,6 @@ class _WorkReportScreenState extends State<WorkReportScreen> {
           placeholder: 'Situatie bij aankomst...',
           cardBg: cardBg,
           borderColor: borderColor,
-          snippets: _beginSnippets,
-          onSnippetTap: (s) => _appendSnippet(_startingSituationCtrl, s),
           onAttach: _addAttachmentMenu,
         );
       case 2:
@@ -538,8 +483,6 @@ class _WorkReportScreenState extends State<WorkReportScreen> {
           placeholder: 'Advies voor de klant...',
           cardBg: cardBg,
           borderColor: borderColor,
-          snippets: _aanbevSnippets,
-          onSnippetTap: (s) => _appendSnippet(_recommendationsCtrl, s),
           onAttach: _addAttachmentMenu,
         );
       default:
@@ -943,60 +886,6 @@ class _SectionLabel extends StatelessWidget {
   }
 }
 
-// ─── Snippet chips ──────────────────────────────────────────────────────────
-
-/// Tappable recall chips for text previously typed into this field on
-/// earlier reports — tapping appends the snippet at the end of the current
-/// text, it never replaces it.
-class _SnippetChips extends StatelessWidget {
-  final List<String> snippets;
-  final ValueChanged<String> onTap;
-
-  const _SnippetChips({required this.snippets, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    if (snippets.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: SizedBox(
-        height: 30,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: snippets.length,
-          separatorBuilder: (_, _) => const SizedBox(width: 8),
-          itemBuilder: (context, i) {
-            final s = snippets[i];
-            return GestureDetector(
-              onTap: () => onTap(s),
-              behavior: HitTestBehavior.opaque,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF5856D6).withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  s.length > 28 ? '${s.substring(0, 28)}…' : s,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: Color(0xFF5856D6),
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
 // ─── Free-text field section ───────────────────────────────────────────────
 
 class _FieldSection extends StatelessWidget {
@@ -1006,8 +895,6 @@ class _FieldSection extends StatelessWidget {
   final String placeholder;
   final Color cardBg;
   final Color borderColor;
-  final List<String> snippets;
-  final ValueChanged<String> onSnippetTap;
   final VoidCallback onAttach;
 
   const _FieldSection({
@@ -1017,8 +904,6 @@ class _FieldSection extends StatelessWidget {
     required this.placeholder,
     required this.cardBg,
     required this.borderColor,
-    required this.snippets,
-    required this.onSnippetTap,
     required this.onAttach,
   });
 
@@ -1042,7 +927,6 @@ class _FieldSection extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 10),
-        _SnippetChips(snippets: snippets, onTap: onSnippetTap),
         Container(
           decoration: BoxDecoration(
             color: cardBg,

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'test_bon.dart';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -43,6 +44,9 @@ class PickingSyncService {
       'part_taken_${orderId}_$partId';
   static String confirmedKey(String orderId) => 'parts_confirmed_$orderId';
 
+  bool _gedeeld(String orderId) =>
+      isGedeeld && !TestBon.isTestBon(orderId);
+
   bool get isGedeeld =>
       FirebaseBootstrap.isSignedIn &&
       AuthService.instance.currentEmployee != null;
@@ -51,7 +55,7 @@ class PickingSyncService {
   /// Lokale pickgegevens die Firestore nog niet kent (bijv. van vóór
   /// Firebase) worden daarna alsnog doorgestuurd.
   Future<void> haalOp(String orderId) async {
-    if (!isGedeeld) return;
+    if (!_gedeeld(orderId)) return;
     final PickingStatus? gedeeld;
     try {
       gedeeld = await _repo
@@ -74,7 +78,7 @@ class PickingSyncService {
 
   /// Zet lokale wijzigingen (na opslaan in de lokale sleutels) door.
   Future<void> stuurDoor(String orderId) async {
-    if (!isGedeeld) return;
+    if (!_gedeeld(orderId)) return;
     final ik = AuthService.instance.currentEmployee!;
     final prefs = await SharedPreferences.getInstance();
     final basis = _cache[orderId];
@@ -117,7 +121,7 @@ class PickingSyncService {
   /// Live pickstatus (inclusief wat collega's picken). Houdt ook de lokale
   /// sleutels bij, zodat andere schermen dezelfde stand zien.
   Stream<PickingStatus> watch(String orderId) {
-    if (!isGedeeld) return const Stream.empty();
+    if (!_gedeeld(orderId)) return const Stream.empty();
     return _repo.watchPicking(orderId).where((s) => s != null).asyncMap((
       s,
     ) async {

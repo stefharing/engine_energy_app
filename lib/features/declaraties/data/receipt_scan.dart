@@ -38,21 +38,56 @@ class ReceiptScan {
   });
 
   /// Scant een foto op schijf. Gooit bij een mislukte herkenning.
-  static Future<BonGegevens> scanFoto(String pad) async {
+  static Future<BonGegevens> scanFoto(
+    String pad, {
+    bool somAlsReserve = true,
+  }) async {
     final recognizer = ReceiptRecognizer(singleScan: true, options: opties);
     try {
       final receipt = await recognizer.processImage(
         InputImage.fromFilePath(pad),
       );
-      return uitBon(receipt);
+      return uitBon(receipt, somAlsReserve: somAlsReserve);
     } finally {
       await recognizer.close();
     }
   }
 
-  static BonGegevens uitBon(RecognizedReceipt receipt) {
+  /// Scant meerdere delen van één (lange) bon en voegt de uitkomsten samen:
+  /// het totaal komt van het laatste deel waar een totaal op staat, datum en
+  /// omschrijving van het eerste deel dat ze heeft. Een deel zonder totaal
+  /// telt zijn regels niet op, want dat zou een deelsom opleveren.
+  static Future<BonGegevens> scanFotos(List<String> paden) async {
+    if (paden.length == 1) return scanFoto(paden.first);
+    double? totaal;
+    DateTime? datum;
+    var omschrijving = '';
+    var regels = 0;
+    for (final pad in paden) {
+      try {
+        final g = await scanFoto(pad, somAlsReserve: false);
+        if (g.totaal != null) totaal = g.totaal;
+        datum ??= g.datum;
+        if (omschrijving.isEmpty) omschrijving = g.omschrijving;
+        regels += g.aantalRegels;
+      } catch (_) {
+        // Dit deel is niet te lezen; de andere delen kunnen nog wel.
+      }
+    }
+    return BonGegevens(
+      totaal: totaal,
+      datum: datum,
+      omschrijving: omschrijving,
+      aantalRegels: regels,
+    );
+  }
+
+  static BonGegevens uitBon(
+    RecognizedReceipt receipt, {
+    bool somAlsReserve = true,
+  }) {
     double? totaal = receipt.total?.value;
-    if (totaal == null && receipt.positions.isNotEmpty) {
+    if (totaal == null && somAlsReserve && receipt.positions.isNotEmpty) {
       final som = receipt.positions.fold<double>(
         0,
         (a, b) => a + b.price.value,

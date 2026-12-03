@@ -120,6 +120,47 @@ class FirebaseBootstrap {
     }
   }
 
+  /// Logt in met een Google-account, voor medewerkers zonder Microsoft-
+  /// werkaccount. Net als bij Microsoft loopt dit via Firebase Auth; wie het
+  /// Google-adres in Ridder heeft staan wordt daarna door [AuthService]
+  /// gezocht. Gooit [GoogleLoginException] met een leesbare melding.
+  static Future<({User user, Set<String> emails})> signInWithGoogle() async {
+    if (!_ready) {
+      throw GoogleLoginException(
+        'Inloggen is nu niet mogelijk (Firebase is niet gestart).',
+      );
+    }
+    final provider = GoogleAuthProvider()
+      ..setCustomParameters({'prompt': 'select_account'});
+    try {
+      final cred = await FirebaseAuth.instance.signInWithProvider(provider);
+      final user = cred.user;
+      if (user == null) {
+        throw GoogleLoginException('Inloggen mislukt. Probeer het opnieuw.');
+      }
+      final profile = cred.additionalUserInfo?.profile;
+      final emails = <String>{
+        ?user.email,
+        for (final p in user.providerData) ?p.email,
+        ?(profile?['email'] as String?),
+      }.map((e) => e.trim().toLowerCase()).where((e) => e.isNotEmpty).toSet();
+      return (user: user, emails: emails);
+    } on GoogleLoginException {
+      rethrow;
+    } on FirebaseAuthException catch (e) {
+      throw GoogleLoginException(switch (e.code) {
+        'web-context-canceled' ||
+        'canceled' ||
+        'popup-closed-by-user' => 'Inloggen geannuleerd.',
+        'network-request-failed' =>
+          'Geen verbinding. Controleer je internet en probeer het opnieuw.',
+        'operation-not-allowed' =>
+          'Inloggen met Google staat nog niet aan. Neem contact op met kantoor.',
+        _ => 'Inloggen met Google mislukt (${e.code}).',
+      });
+    }
+  }
+
   static Future<void> signOut() async {
     if (!_ready) return;
     try {
@@ -135,4 +176,10 @@ class MicrosoftLoginException implements Exception {
   final String message;
   @override
   String toString() => message;
+}
+
+/// Zelfde soort melding voor Google; een subklasse zodat het inlogscherm
+/// beide op dezelfde manier toont.
+class GoogleLoginException extends MicrosoftLoginException {
+  GoogleLoginException(super.message);
 }

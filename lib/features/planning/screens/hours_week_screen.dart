@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart' show DioException;
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/gestures.dart' show VelocityTracker;
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
@@ -17,6 +18,7 @@ import '../data/planning_repository.dart';
 import '../data/service_remote_job_order_repository.dart';
 import '../models/job_order.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../uren_overzicht/widgets/uren_blok.dart';
 import 'week_afsluiten_screen.dart';
 
 // SharedPreferences key for a bon's local (not-yet-submitted) hours draft.
@@ -330,6 +332,32 @@ class HoursWeekScreen extends StatefulWidget {
 
   /// Opent direct het invoersheet boven het huidige scherm (dashboard of
   /// urenoverzicht). Levert `true` als er iets is toegevoegd.
+  /// Opent hetzelfde aanpas-scherm als in het bonscherm voor een indirecte
+  /// urenregel uit Ridder. Levert de nieuwe duur in minuten of de keuze om te
+  /// verwijderen (al bevestigd), of `null` als je annuleert.
+  static Future<({int minuten, bool verwijderen})?> bewerkIndirecteUren(
+    BuildContext context, {
+    required String? code,
+    required int minuten,
+  }) async {
+    await WorkActivityCatalog.instance.laad();
+    if (!context.mounted) return null;
+    final draft = await showCupertinoModalPopup<_HourCardDraft>(
+      context: context,
+      builder: (ctx) => _AddHourCardSheet(
+        initial: _HourCard(
+          id: '-',
+          workActivityId: 0,
+          workActivityCode: code,
+          minutes: minuten,
+        ),
+        indirect: true,
+      ),
+    );
+    if (draft == null) return null;
+    return (minuten: draft.minutes, verwijderen: draft.verwijderen);
+  }
+
   static Future<bool?> registreer(BuildContext context, {DateTime? dag}) {
     return Navigator.of(context).push<bool>(
       PageRouteBuilder<bool>(
@@ -993,16 +1021,34 @@ class _HoursWeekScreenState extends State<HoursWeekScreen> {
         );
         return;
       }
+      String? werkdagMelding;
       await _indirectActie(
         () => PlanningRepository.instance.createIndirectProjectTime(
           date: day,
           employeeId: id,
           workActivityId: soort.id,
           duration: Duration(minutes: draft.minutes),
+          onAfwijkendeWerkdag: (m) => werkdagMelding = m,
         ),
         'Boeken mislukt (${_fmtDate(day)}).',
       );
       if (_submitError == null) _toegevoegd++;
+      if (werkdagMelding != null && mounted) {
+        await showCupertinoDialog<void>(
+          context: context,
+          builder: (ctx) => CupertinoAlertDialog(
+            title: const Text('Extra werkdag aangemaakt'),
+            content: Text(werkdagMelding!),
+            actions: [
+              CupertinoDialogAction(
+                isDefaultAction: true,
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('OK'),
+              ),
+            ],
+          ),
+        );
+      }
       return;
     }
     if ((draft.workActivityCode ?? '').toUpperCase() ==
@@ -1043,6 +1089,10 @@ class _HoursWeekScreenState extends State<HoursWeekScreen> {
       builder: (ctx) => _AddHourCardSheet(initial: card, indirect: _indirect),
     );
     if (draft == null || !mounted) return;
+    if (draft.verwijderen) {
+      _removeHourCard(day, card.id);
+      return;
+    }
     if (_indirect) {
       final ptId = int.tryParse(card.id.replaceFirst('pt-', ''));
       if (ptId == null) return;
@@ -1997,145 +2047,29 @@ class _HourCardTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final mutedFg = CupertinoColors.tertiaryLabel.resolveFrom(context);
-    final cardBg = submitted
-        ? (isDark ? const Color(0xFF232324) : const Color(0xFFF2F2F7))
-        : (isDark ? const Color(0xFF1C1C1E) : CupertinoColors.systemBackground);
-    final iconBg = submitted
-        ? mutedFg.withValues(alpha: 0.15)
-        : type.color.withValues(alpha: 0.14);
-    final iconFg = submitted ? mutedFg : type.color;
-    final titleFg = submitted
-        ? CupertinoColors.secondaryLabel.resolveFrom(context)
-        : CupertinoColors.label.resolveFrom(context);
-    final durationFg = submitted ? mutedFg : type.color;
-
-    final kaart = Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: borderColor),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: iconBg,
-              borderRadius: BorderRadius.circular(9),
-            ),
-            child: Icon(
-              submitted ? CupertinoIcons.checkmark_alt : type.icon,
-              size: 16,
-              color: iconFg,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      type.label,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                        color: titleFg,
-                      ),
-                    ),
-                    if (submitted) ...[
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: mutedFg.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          'Verzonden',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            color: CupertinoColors.secondaryLabel.resolveFrom(
-                              context,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                if (memo != null && memo!.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    memo!,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: submitted
-                          ? mutedFg
-                          : CupertinoColors.secondaryLabel.resolveFrom(context),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: durationFg,
-            ),
-          ),
-        ],
-      ),
-    );
-
-    final content = onTap == null
-        ? kaart
-        : GestureDetector(
-            onTap: onTap,
-            behavior: HitTestBehavior.opaque,
-            child: kaart,
-          );
-
-    // Submitted cards are locked: no swipe-to-delete, they're a record of
-    // what was actually sent.
-    if (submitted) return content;
-
-    return Dismissible(
-      key: key!,
-      direction: DismissDirection.endToStart,
-      onDismissed: (_) => onDelete(),
-      background: Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        decoration: BoxDecoration(
-          color: CupertinoColors.destructiveRed.resolveFrom(context),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: const Icon(
-          CupertinoIcons.delete_solid,
-          color: CupertinoColors.white,
-          size: 18,
-        ),
-      ),
-      child: content,
+    // Het uiterlijk zit in [UrenBlok], zodat dit scherm en "Mijn uren" één
+    // ontwerp delen.
+    return UrenBlok(
+      key: key,
+      icoon: type.icon,
+      kleur: type.color,
+      titel: type.label,
+      waarde: value,
+      memo: memo,
+      vergrendeld: submitted,
+      badge: submitted ? 'Verzonden' : null,
+      onTap: onTap,
+      onVerwijder: onDelete,
     );
   }
+}
+
+/// Opmaak van een urenblok voor een Ridder-uursoort (code), voor "Mijn uren".
+UrenBlokOpmaak urenBlokOpmaakVoorCode(String? code) {
+  final t = _hourTypeVoorKaart(
+    _HourCard(id: '-', workActivityId: 0, workActivityCode: code, minutes: 0),
+  );
+  return UrenBlokOpmaak(t.icon, t.color, t.label);
 }
 
 class _EmptyCardsHint extends StatelessWidget {
@@ -2217,7 +2151,11 @@ class _HourCardDraft {
     this.indirect = false,
     this.order,
     this.extra = const [],
+    this.verwijderen = false,
   });
+
+  /// Uit het aanpas-scherm: de gebruiker koos "verwijderen" (en bevestigde).
+  final bool verwijderen;
   final int workActivityId;
   final String? workActivityCode;
   final int minutes;
@@ -2296,6 +2234,45 @@ class _AddHourCardSheetState extends State<_AddHourCardSheet> {
   /// heeft. Het cijfertoetsenbord is lager dan het gewone: zonder dit
   /// springt het sheet mee op en neer bij het wisselen tussen de velden.
   double _maxToetsenbord = 0;
+
+  /// Scroll + veeg-om-te-sluiten. Bij een groot systeemlettertype is de
+  /// inhoud hoger dan het scherm: de inhoud scrolt dan, en de hoogte is
+  /// begrensd zodat er bovenaan altijd een stuk achtergrond overblijft.
+  final _scroll = ScrollController();
+  double _sleepY = 0;
+  bool _sleept = false;
+  VelocityTracker? _tracker;
+
+  void _sleepStart(PointerDownEvent e) {
+    _tracker = VelocityTracker.withKind(e.kind);
+    _tracker!.addPosition(e.timeStamp, e.position);
+  }
+
+  void _sleepBeweeg(PointerMoveEvent e) {
+    _tracker?.addPosition(e.timeStamp, e.position);
+    final bovenaan = !_scroll.hasClients || _scroll.offset <= 0.5;
+    if (!(_sleepY > 0 || (e.delta.dy > 0 && bovenaan))) return;
+    final nieuw = (_sleepY + e.delta.dy).clamp(0.0, double.infinity);
+    if (nieuw == _sleepY) return;
+    setState(() {
+      _sleept = true;
+      _sleepY = nieuw;
+    });
+  }
+
+  void _sleepEinde(PointerEvent e) {
+    final snelheid = _tracker?.getVelocity().pixelsPerSecond.dy ?? 0;
+    _tracker = null;
+    if (_sleepY <= 0) return;
+    if (e is PointerUpEvent && (_sleepY > 100 || snelheid > 800)) {
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() {
+      _sleept = false;
+      _sleepY = 0;
+    });
+  }
 
   void _focusGewijzigd() {
     if (mounted) setState(() {});
@@ -2488,6 +2465,7 @@ class _AddHourCardSheetState extends State<_AddHourCardSheet> {
     FocusManager.instance.removeListener(_focusGewijzigd);
     _invoer.dispose();
     _memoCtrl.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -2561,6 +2539,34 @@ class _AddHourCardSheetState extends State<_AddHourCardSheet> {
     );
   }
 
+  /// Vraagt bevestiging en sluit het scherm met "verwijderen".
+  Future<void> _verwijder() async {
+    final akkoord = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: Text(_isKm ? 'Kilometers verwijderen?' : 'Urenblok verwijderen?'),
+        content: widget.indirect && !widget.vrij
+            ? const Text('Het wordt ook uit Ridder gehaald.')
+            : null,
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Annuleren'),
+          ),
+          CupertinoDialogAction(
+            isDestructiveAction: true,
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Verwijderen'),
+          ),
+        ],
+      ),
+    );
+    if (akkoord != true || !mounted) return;
+    Navigator.of(context).pop(
+      const _HourCardDraft(workActivityId: 0, minutes: 0, verwijderen: true),
+    );
+  }
+
   void _add() {
     if (!_isValid) return;
     final memo = _memoCtrl.text.trim();
@@ -2623,6 +2629,7 @@ class _AddHourCardSheetState extends State<_AddHourCardSheet> {
     return CupertinoTextField(
       controller: _invoer,
       autofocus: true,
+      onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
       textAlign: TextAlign.center,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       inputFormatters: [_cijfersFilter],
@@ -2745,6 +2752,7 @@ class _AddHourCardSheetState extends State<_AddHourCardSheet> {
         (l) => rij(
           CupertinoTextField(
             controller: _memoCtrl,
+            onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
             placeholder: 'Omschrijving (optioneel)',
             minLines: 1,
             maxLines: 3,
@@ -2912,12 +2920,27 @@ class _AddHourCardSheetState extends State<_AddHourCardSheet> {
 
     // De witte achtergrond loopt door onder het toetsenbord, anders schemert
     // het grijs van de achtergrond door in de afgeronde hoeken ervan.
-    return Container(
+    // Zonder toetsenbord houden we bovenaan ~12% over om op te tikken. Met
+    // toetsenbord mag de drawer hoger worden (de toetsenbordruimte zit er
+    // al in), zodat de knop niet wordt afgeknipt; dan blijft er ~48pt over.
+    final schermHoogte = MediaQuery.of(context).size.height;
+    final ruimte = _toetsenbordRuimte(context);
+    final maxHoogte = ruimte > 0 ? schermHoogte - 48 : schermHoogte * 0.88;
+    return Listener(
+      onPointerDown: _sleepStart,
+      onPointerMove: _sleepBeweeg,
+      onPointerUp: _sleepEinde,
+      onPointerCancel: _sleepEinde,
+      child: AnimatedContainer(
+        duration: _sleept ? Duration.zero : const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+        transform: Matrix4.translationValues(0, _sleepY, 0),
+        constraints: BoxConstraints(maxHeight: maxHoogte),
         decoration: BoxDecoration(
           color: sheetBg,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
         ),
-        padding: EdgeInsets.fromLTRB(20, 12, 20, 24 + _toetsenbordRuimte(context)),
+        padding: EdgeInsets.fromLTRB(20, 12, 20, (ruimte > 0 ? 8 : 24) + ruimte),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2933,52 +2956,88 @@ class _AddHourCardSheetState extends State<_AddHourCardSheet> {
                 ),
               ),
             ),
-            if (!_isEdit) ...[
-              if (widget.vrij) ...[
-                const Text(
-                  'Registreren',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 14),
-              ],
-              _bestemmingRij(context),
-              const SizedBox(height: 14),
-            ],
-            if (!_isEdit && !_isIndirect)
-              _KindPil(
-                waarde: _kind,
-                onKies: _selectKind,
-                opties: const [
-                  (_EntryKind.hours, CupertinoIcons.timer, 'Uren'),
-                  (_EntryKind.km, CupertinoIcons.car_fill, 'Kilometers'),
+            Flexible(
+              child: SingleChildScrollView(
+                controller: _scroll,
+                physics: const ClampingScrollPhysics(),
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!_isEdit) ...[
+                      if (widget.vrij) ...[
+                        const Text(
+                          'Registreren',
+                          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 14),
+                  ],
+                  _bestemmingRij(context),
+                  const SizedBox(height: 14),
                 ],
-              ),
-            if (!_isEdit && !_isIndirect) const SizedBox(height: 20),
-            if (!(widget.vrij && !_isEdit))
-            Text(
-              _isKm
-                  ? (_isEdit ? 'Kilometers aanpassen' : 'Kilometers toevoegen')
-                  : (_isEdit ? 'Uren aanpassen' : 'Uren toevoegen'),
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-            ),
-            if (!(widget.vrij && !_isEdit)) const SizedBox(height: 20),
-            _veldenBlok(context, inputBg, borderColor, isDark),
-            const SizedBox(height: 20),
-            CupertinoButton(
-              color: AppColors.accent,
-              disabledColor: CupertinoColors.systemFill.resolveFrom(context),
-              borderRadius: BorderRadius.circular(16),
-              onPressed: _isValid ? _add : null,
-              child: Text(
-                _isEdit ? 'Aanpassen' : 'Toevoegen$_knopSuffix',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: CupertinoColors.white,
+                if (!_isEdit && !_isIndirect)
+                  // Binnen de tap-region: wisselen tussen Uren/Kilometers laat
+                  // het toetsenbord open staan.
+                  TextFieldTapRegion(
+                    child: _KindPil(
+                      waarde: _kind,
+                      onKies: _selectKind,
+                      opties: const [
+                        (_EntryKind.hours, CupertinoIcons.timer, 'Uren'),
+                        (_EntryKind.km, CupertinoIcons.car_fill, 'Kilometers'),
+                      ],
+                    ),
+                  ),
+                if (!_isEdit && !_isIndirect) const SizedBox(height: 20),
+                if (!(widget.vrij && !_isEdit))
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _isKm
+                              ? (_isEdit ? 'Kilometers aanpassen' : 'Kilometers toevoegen')
+                              : (_isEdit ? 'Uren aanpassen' : 'Uren toevoegen'),
+                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      if (_isEdit)
+                        CupertinoButton(
+                          padding: EdgeInsets.zero,
+                          minimumSize: const Size(44, 44),
+                          onPressed: _verwijder,
+                          child: Icon(
+                            CupertinoIcons.delete,
+                            size: 22,
+                            semanticLabel: 'Verwijderen',
+                            color: CupertinoColors.destructiveRed.resolveFrom(context),
+                          ),
+                        ),
+                    ],
+                  ),
+                if (!(widget.vrij && !_isEdit)) const SizedBox(height: 20),
+                _veldenBlok(context, inputBg, borderColor, isDark),
+                const SizedBox(height: 20),
+                CupertinoButton(
+                  color: AppColors.accent,
+                  disabledColor: CupertinoColors.systemFill.resolveFrom(context),
+                  borderRadius: BorderRadius.circular(16),
+                  onPressed: _isValid ? _add : null,
+                  child: Text(
+                    _isEdit ? 'Aanpassen' : 'Toevoegen$_knopSuffix',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: CupertinoColors.white,
+                    ),
+                  ),
+                    ),
+                  ],
                 ),
               ),
             ),
           ],
         ),
+      ),
     );
   }
 }

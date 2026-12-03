@@ -17,6 +17,7 @@ class UrenRegel {
     required this.status,
     this.bonId,
     this.titel,
+    this.werkCode,
   });
 
   final String id;
@@ -25,6 +26,9 @@ class UrenRegel {
   final UrenSoort soort;
   final UrenStatus status;
   final String? bonId;
+
+  /// Ridder-code van de uursoort (bij indirecte uren), voor het icoon.
+  final String? werkCode;
 
   /// Bij een bon: "bonnummer · klant"; bij indirect: de uursoort.
   final String? titel;
@@ -37,6 +41,7 @@ class UrenRegel {
     status: status,
     bonId: bonId,
     titel: nieuweTitel,
+    werkCode: werkCode,
   );
 }
 

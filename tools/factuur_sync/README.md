@@ -47,3 +47,19 @@ Tests (geen netwerk nodig): `.venv/bin/pip install pytest && .venv/bin/pytest`
 - `exact.py`: het uploaden naar Exact Online als bijlage.
 - Het script dat gejournaliseerde facturen vindt en bijhoudt welke al zijn
   doorgestuurd (een kleine lijst of sqlite, zodat niets dubbel gaat).
+
+## Exact Online koppelen
+
+1. Registreer in Exact een interne app (Import/Export > App-registraties) met
+   redirect-URI `https://stefharing.github.io/exact-callback/`
+   (de pagina staat in `exact_callback/` en wordt via GitHub Pages gehost).
+2. Zet `EXACT_CLIENT_ID` en `EXACT_CLIENT_SECRET` in `.env`, start de tool opnieuw.
+3. Klik bovenaan op **Verbind met Exact**, log in, kopieer de code van de
+   callback-pagina en plak hem in het veld. De tokens komen in
+   `.exact_tokens.json` (niet in git). Het refresh token roteert bij elke
+   verversing; verlies je het bestand, dan log je gewoon opnieuw in.
+4. Met **Zoek boeking op factuurnummer** controleer je of de verkoopboeking in
+   Exact staat. Dit is alleen-lezen; uploaden is nog niet gebouwd.
+
+Nog uit te zoeken: hoe een document aan een verkoopboeking wordt gekoppeld
+(REST-referentie van Exact, of uitproberen in de testdivisie).

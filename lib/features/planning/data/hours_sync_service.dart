@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'test_bon.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -73,6 +74,7 @@ class HoursSyncService {
   /// Mislukt ophalen (geen verbinding, niets in de cache), dan blijft het
   /// lokale concept ongewijzigd.
   Future<void> haalOp(String orderId) async {
+    if (TestBon.isTestBon(orderId)) return; // testbon blijft op het toestel
     if (!await _klaar()) return;
     final ik = AuthService.instance.currentEmployee!.id;
 
@@ -155,6 +157,7 @@ class HoursSyncService {
   /// kaarten opslaan, lokaal verwijderde kaarten als verwijderd markeren.
   /// Werkt ook offline (Firestore zet het in de wachtrij).
   Future<void> stuurDoor(String orderId) async {
+    if (TestBon.isTestBon(orderId)) return; // testbon blijft op het toestel
     if (!await _klaar()) return;
     final ik = AuthService.instance.currentEmployee!;
     final prefs = await SharedPreferences.getInstance();

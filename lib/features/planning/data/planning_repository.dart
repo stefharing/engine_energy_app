@@ -1,10 +1,11 @@
 import 'dart:typed_data';
-import 'package:dio/dio.dart' show Options, ResponseType;
+import 'package:dio/dio.dart' show DioException, Options, ResponseType;
 import 'package:flutter/foundation.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_config.dart';
 import '../models/job_order.dart';
+import 'ridder_error.dart';
 
 // Vaste uursoort-id's, alleen nog gebruikt door de oude
 // `/hours/projecttimes`-flow ([PlanningRepository.createProjectTime]).
@@ -121,12 +122,36 @@ class PlanningRepository {
   /// een projecttijd met alleen medewerker en uursoort, zonder `joborder`
   /// en `order`. [workActivityId] is het id van de uursoort "Indirecte
   /// uren" (zie [WorkActivityCatalog.indirect]).
+  ///
+  /// Heeft de medewerker op [date] geen (of te weinig) werkuren in zijn
+  /// rooster, dan wijst Ridder de boeking af ("geen werkdag" / "0:00 uren te
+  /// boeken"). Dan maakt dit eerst een afwijkende werkdag aan (zie
+  /// [_zorgVoorWerkdag]) en boekt daarna opnieuw. [onAfwijkendeWerkdag] krijgt
+  /// dan een korte melding voor de gebruiker.
   Future<void> createIndirectProjectTime({
     required DateTime date,
     required int employeeId,
     required int workActivityId,
     required Duration duration,
+    void Function(String melding)? onAfwijkendeWerkdag,
   }) async {
+    try {
+      await _postIndirect(date, employeeId, workActivityId, duration);
+    } on DioException catch (e) {
+      if (!_isGeenWerkdagFout(e)) rethrow;
+      final melding = await _zorgVoorWerkdag(date, employeeId, duration);
+      if (melding == null) rethrow; // er was niets aan te passen
+      onAfwijkendeWerkdag?.call(melding);
+      await _postIndirect(date, employeeId, workActivityId, duration);
+    }
+  }
+
+  Future<void> _postIndirect(
+    DateTime date,
+    int employeeId,
+    int workActivityId,
+    Duration duration,
+  ) async {
     final timeStr = _formatDuration(duration);
     await _dio.post(
       '/hours/projecttimes',
@@ -140,6 +165,139 @@ class PlanningRepository {
         'timeemployee': timeStr,
       },
     );
+  }
+
+  // ------------------------------------------------- afwijkende werkdagen
+
+  /// Is dit de Ridder-melding dat er op die dag niets te boeken is (geen
+  /// werkdag in het rooster, of 0:00 uren te boeken)?
+  static bool _isGeenWerkdagFout(DioException e) {
+    final status = e.response?.statusCode;
+    if (status != 400 && status != 422) return false;
+    final tekst = friendlyRidderError(e).toLowerCase();
+    return tekst.contains('werkdag') ||
+        tekst.contains('te boeken') ||
+        tekst.contains('rooster');
+  }
+
+  static int _hhmmMinuten(Object? raw) {
+    final delen = (raw?.toString() ?? '').split(':');
+    if (delen.length < 2) return 0;
+    return (int.tryParse(delen[0]) ?? 0) * 60 + (int.tryParse(delen[1]) ?? 0);
+  }
+
+  static const _dagNamen = ['ma', 'di', 'wo', 'do', 'vr', 'za', 'zo'];
+  static const _maandNamen = [
+    '', 'jan', 'feb', 'mrt', 'apr', 'mei', 'jun',
+    'jul', 'aug', 'sep', 'okt', 'nov', 'dec',
+  ];
+  static String _dagTekst(DateTime d) =>
+      '${_dagNamen[d.weekday - 1]} ${d.day} ${_maandNamen[d.month]}';
+
+  static bool _zelfdeDag(String? iso, DateTime dag) {
+    final d = DateTime.tryParse(iso ?? '');
+    return d != null &&
+        d.year == dag.year &&
+        d.month == dag.month &&
+        d.day == dag.day;
+  }
+
+  /// Zorgt dat Ridder voor [datum] genoeg werkuren kent voor de al geboekte
+  /// uren plus [extra]: maakt een afwijkende werkdag
+  /// (`/projects/oddworkingtimes`: datum + medewerker + werkdagsoort) aan met
+  /// de kleinste werkdagsoort die past, of past een bestaande aan.
+  ///
+  /// Geeft een melding terug als er iets is aangemaakt of aangepast, `null`
+  /// als er niets te doen was. Gooit [AfwijkendeWerkdagGeweigerd] als kantoor
+  /// de dag bewust op afwezig/vrij heeft gezet.
+  Future<String?> _zorgVoorWerkdag(
+    DateTime datum,
+    int employeeId,
+    Duration extra,
+  ) async {
+    final dag = DateTime(datum.year, datum.month, datum.day);
+
+    // Werkdagsoorten met hun standaarduren.
+    final soortenResp = await _dio.get(
+      '/projects/workdays',
+      queryParameters: {'page': 1, 'size': 50},
+    );
+    final soorten = [
+      for (final w in _lijstUit(soortenResp.data))
+        (
+          id: w['id'] as int,
+          minuten: _hhmmMinuten(w['defaulthours']),
+          omschrijving: (w['description'] as String? ?? '').trim(),
+        ),
+    ];
+    final minutenPerSoort = {for (final s in soorten) s.id: s.minuten};
+    final kandidaten = soorten.where((s) => s.minuten > 0).toList()
+      ..sort((a, b) => a.minuten.compareTo(b.minuten));
+    if (kandidaten.isEmpty) return null;
+
+    // Wat is er die dag al geboekt?
+    var geboekt = 0;
+    for (final e in await fetchProjectTimesForEmployee(employeeId, from: dag)) {
+      if (_zelfdeDag(e['date'] as String?, dag)) {
+        geboekt += _hhmmMinuten(e['timeemployee']);
+      }
+    }
+    final nodig = geboekt + extra.inMinutes;
+    final gekozen = kandidaten.firstWhere(
+      (s) => s.minuten >= nodig,
+      orElse: () => kandidaten.last,
+    );
+
+    // Bestaat er al een afwijkende werkdag voor die datum?
+    final oddResp = await _dio.get(
+      '/projects/oddworkingtimes',
+      queryParameters: {
+        'page': 1,
+        'size': 200,
+        'sort': 'date.desc',
+        'filter': 'employee.id[eq]$employeeId',
+      },
+    );
+    Map<String, dynamic>? bestaand;
+    for (final o in _lijstUit(oddResp.data)) {
+      if (_zelfdeDag(o['date'] as String?, dag)) {
+        bestaand = o;
+        break;
+      }
+    }
+
+    final tekst = _dagTekst(dag);
+    if (bestaand != null) {
+      final huidigId = (bestaand['workday'] as Map?)?['id'] as int?;
+      final huidigMin = minutenPerSoort[huidigId] ?? 0;
+      if (huidigMin == 0) {
+        throw AfwijkendeWerkdagGeweigerd(
+          'Op $tekst staat je in Ridder als afwezig of vrij. Vraag kantoor '
+          'om die dag aan te passen als je toch uren wilt boeken.',
+        );
+      }
+      if (huidigMin >= gekozen.minuten) return null;
+      await _dio.put(
+        '/projects/oddworkingtimes/${bestaand['id']}',
+        data: {
+          'id': bestaand['id'],
+          'workday': {'id': gekozen.id},
+        },
+      );
+      return 'De werkdag van $tekst is in Ridder aangepast naar '
+          '"${gekozen.omschrijving}", zodat je uren geboekt kunnen worden.';
+    }
+
+    await _dio.post(
+      '/projects/oddworkingtimes',
+      data: {
+        'date': _isoLocalMidnight(dag),
+        'employee': {'id': employeeId},
+        'workday': {'id': gekozen.id},
+      },
+    );
+    return 'Voor $tekst is in Ridder een afwijkende werkdag aangemaakt '
+        '("${gekozen.omschrijving}"), zodat je uren geboekt kunnen worden.';
   }
 
   /// Alle projecttijden van [employeeId] vanaf [from] (op datum, nieuwste
@@ -512,6 +670,36 @@ class PlanningRepository {
     return docs;
   }
 
+  /// Documenten die aan een servicebon (job order) hangen: eerst de
+  /// werkinstructies (vinkje in Ridder), daarna nieuwste eerst. Gooit bij
+  /// een fout, net als [fetchServiceObjectDocuments].
+  Future<List<Map<String, dynamic>>> fetchJobOrderDocuments(
+    String jobOrderId,
+  ) async {
+    final response = await _dio.get(
+      '/production/joborders/$jobOrderId/documents',
+      queryParameters: {'page': 1, 'size': 200},
+    );
+    final docs = _lijstUit(response.data);
+    bool instructie(Map<String, dynamic> d) => d['workinstruction'] == true;
+    docs.sort((a, b) {
+      if (instructie(a) != instructie(b)) return instructie(a) ? -1 : 1;
+      return (b['datecreated']?.toString() ?? '').compareTo(
+        a['datecreated']?.toString() ?? '',
+      );
+    });
+    return docs;
+  }
+
+  /// Aantal documenten van een servicebon; null bij een fout.
+  Future<int?> fetchJobOrderDocumentCount(String jobOrderId) async {
+    try {
+      return (await fetchJobOrderDocuments(jobOrderId)).length;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Aantal documenten van een serviceobject; null bij een fout (in
   /// tegenstelling tot 0), zodat de knop dan gewoon "Documenten" toont.
   Future<int?> fetchServiceObjectDocumentCount(String serviceObjectId) async {
@@ -719,4 +907,15 @@ class PlanningRepository {
         )
         .toList();
   }
+}
+
+/// Ridder staat het aanmaken of aanpassen van een afwijkende werkdag niet
+/// toe omdat kantoor de dag bewust op afwezig/vrij heeft gezet. [message] is
+/// al leesbaar voor de gebruiker.
+class AfwijkendeWerkdagGeweigerd implements Exception {
+  final String message;
+  const AfwijkendeWerkdagGeweigerd(this.message);
+
+  @override
+  String toString() => message;
 }
