@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meldingen – Engine Energy</title>
+<style>
+  :root { --accent:#ee7440; --bg:#f2f2f7; --kaart:#fff; --rand:#d9d9de; --sub:#6b6b73; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif; background:var(--bg); color:#111; }
+  header { background:#fff; border-bottom:1px solid var(--rand); padding:14px 24px; display:flex; align-items:center; gap:16px; }
+  header h1 { font-size:18px; margin:0; }
+  .badge { font-size:12px; font-weight:700; padding:3px 8px; border-radius:6px; color:#fff; }
+  .badge.live { background:#d93025; } .badge.test { background:#2e9e4f; }
+  nav { display:flex; gap:4px; padding:12px 24px 0; }
+  nav button { border:0; background:none; padding:8px 14px; font-size:15px; border-radius:8px; cursor:pointer; color:var(--sub); }
+  nav button.actief { background:#fff; color:#111; font-weight:600; box-shadow:0 1px 2px #0001; }
+  main { max-width:820px; margin:16px auto 60px; padding:0 24px; }
+  .kaart { background:var(--kaart); border-radius:14px; padding:18px; margin-bottom:14px; }
+  h2 { font-size:16px; margin:0 0 12px; }
+  label { display:block; font-size:13px; color:var(--sub); margin:12px 0 4px; }
+  input[type=text], input[type=time], textarea, select { width:100%; padding:10px 12px; border:1px solid var(--rand); border-radius:10px; font:inherit; background:#fff; }
+  textarea { min-height:90px; resize:vertical; }
+  .rij { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  button.knop { background:var(--accent); color:#fff; border:0; border-radius:10px; padding:10px 18px; font:inherit; font-weight:600; cursor:pointer; }
+  button.knop.grijs { background:#e5e5ea; color:#111; }
+  button.knop.rood { background:#fde8e6; color:#d93025; }
+  button.knop:disabled { opacity:.5; cursor:default; }
+  .klein { font-size:13px; color:var(--sub); }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip { border:1px solid var(--rand); border-radius:999px; padding:6px 12px; cursor:pointer; user-select:none; background:#fff; }
+  .chip.aan { background:var(--accent); border-color:var(--accent); color:#fff; }
+  table { width:100%; border-collapse:collapse; }
+  td, th { text-align:left; padding:8px 6px; border-bottom:1px solid #eee; vertical-align:top; }
+  th { font-size:12px; color:var(--sub); font-weight:600; }
+  .melding { padding:10px 14px; border-radius:10px; margin:12px 0; background:#e8f5ec; color:#1e6b36; }
+  .melding.fout { background:#fde8e6; color:#b3261e; }
+  .verborgen { display:none; }
+</style>
+</head>
+<body>
+<header><h1>Meldingen</h1><span id="badge" class="badge"></span></header>
+<nav id="nav"></nav>
+<main id="main"></main>
+
+<script>
+const DAGEN = ['ma','di','wo','do','vr','za','zo'];
+let staat = { tab:'verstuur', medewerkers:[], groepen:[], planning:[], log:[], bericht:null };
+
+async function api(pad, opties) {
+  const r = await fetch('/api' + pad, opties && { method: opties.method, headers:{'Content-Type':'application/json'}, body: opties.body && JSON.stringify(opties.body) });
+  if (!r.ok) { let t = r.statusText; try { t = (await r.json()).detail || t; } catch(e){} throw new Error(t); }
+  return r.json();
+}
+const el = (t, a={}, ...k) => { const e = document.createElement(t); for (const [s,w] of Object.entries(a)) { if (s==='class') e.className=w; else if (s.startsWith('on')) e[s]=w; else e.setAttribute(s,w); } k.flat().forEach(x => e.append(x?.nodeType ? x : (x ?? ''))); return e; };
+function melding(tekst, fout=false) { staat.bericht = { tekst, fout }; render(); setTimeout(()=>{ staat.bericht=null; render(); }, 6000); }
+
+async function laad() {
+  [staat.medewerkers, staat.groepen, staat.planning, staat.log] = await Promise.all([api('/medewerkers'), api('/groepen'), api('/planning'), api('/log')]);
+  render();
+}
+
+// ---- doelkiezer (iedereen / groep / personen), hergebruikt door verzenden en planning
+function doelKiezer(doel, wijzig) {
+  const sel = el('select', { onchange: e => { doel.type = e.target.value; wijzig(); } },
+    el('option', { value:'iedereen' }, 'Iedereen'),
+    el('option', { value:'groep' }, 'Een groep'),
+    el('option', { value:'personen' }, 'Losse personen'));
+  sel.value = doel.type;
+  const uit = el('div', {}, sel);
+  if (doel.type === 'groep') {
+    const g = el('select', { onchange: e => { doel.groepId = e.target.value; wijzig(); } }, el('option', { value:'' }, '— kies een groep —'),
+      staat.groepen.map(x => el('option', { value:x.id }, `${x.naam} (${x.medewerkerIds.length})`)));
+    g.value = doel.groepId || ''; uit.append(el('div', { style:'margin-top:8px' }, g));
+  }
+  if (doel.type === 'personen') {
+    doel.medewerkerIds ||= [];
+    uit.append(el('div', { class:'chips', style:'margin-top:8px' }, staat.medewerkers.map(m =>
+      el('span', { class:'chip' + (doel.medewerkerIds.includes(m.id) ? ' aan' : ''), onclick: () => {
+        const i = doel.medewerkerIds.indexOf(m.id); i<0 ? doel.medewerkerIds.push(m.id) : doel.medewerkerIds.splice(i,1); wijzig(); } }, m.roepnaam || m.naam))));
+  }
+  return uit;
+}
+
+// ---- tabs
+function tabVerstuur() {
+  const f = staat.form ||= { titel:'', tekst:'', doel:{ type:'iedereen' }, voor:null };
+  const knop = el('button', { class:'knop', onclick: async () => {
+    if (!f.tekst.trim()) return melding('Geef een tekst op.', true);
+    try {
+      const v = await api('/voorvertoning', { method:'POST', body:{ doel:f.doel } });
+      if (!v.personen) return melding('Er zijn geen ontvangers voor deze keuze.', true);
+      if (!confirm(`Versturen naar ${v.personen} ${v.personen===1?'persoon':'personen'}?\n\n${v.namen.join(', ')}`)) return;
+      const r = await api('/verstuur', { method:'POST', body:{ titel:f.titel, tekst:f.tekst, doel:f.doel } });
+      melding(`Verstuurd naar ${r.ontvangers} personen (${r.verzonden} toestellen${r.mislukt ? `, ${r.mislukt} mislukt` : ''}).`);
+      f.titel = f.tekst = ''; staat.log = await api('/log'); render();
+    } catch (e) { melding(e.message, true); }
+  } }, 'Verstuur melding');
+  return el('div', { class:'kaart' }, el('h2', {}, 'Nieuwe melding'),
+    el('label', {}, 'Naar'), doelKiezer(f.doel, render),
+    el('label', {}, 'Titel (optioneel)'), el('input', { type:'text', value:f.titel, oninput: e => f.titel = e.target.value, placeholder:'Bijv. Engine Energy' }),
+    el('label', {}, 'Tekst — gebruik {naam} voor de voornaam'), el('textarea', { oninput: e => f.tekst = e.target.value, placeholder:'Fijn weekend, {naam}!' }, f.tekst),
+    el('div', { class:'rij', style:'margin-top:14px' }, knop,
+      el('span', { class:'klein' }, 'Alleen medewerkers die de app hebben geopend en meldingen toestaan staan in de lijst.')));
+}
+
+function tabPlanning() {
+  const p = staat.pForm;
+  const lijst = el('div', { class:'kaart' }, el('h2', {}, 'Periodieke meldingen'),
+    staat.planning.length ? el('table', {}, el('tr', {}, ['Naam','Wanneer','Naar','Tekst','Aan',''].map(h => el('th', {}, h))),
+      staat.planning.map(x => el('tr', {},
+        el('td', {}, x.naam),
+        el('td', {}, `${x.dagen.map(d => DAGEN[d]).join(' ')} ${x.tijd}`),
+        el('td', {}, x.doel.type === 'groep' ? 'Groep: ' + (staat.groepen.find(g => g.id === x.doel.groepId)?.naam || '?') : x.doel.type === 'personen' ? `${(x.doel.medewerkerIds||[]).length} personen` : 'Iedereen'),
+        el('td', { class:'klein' }, x.tekst),
+        el('td', {}, el('input', { type:'checkbox', ...(x.actief ? { checked:'' } : {}), onchange: async e => { await api('/planning/' + x.id, { method:'PUT', body:{ ...x, actief:e.target.checked } }); laad(); } })),
+        el('td', {}, el('button', { class:'knop grijs', onclick: () => { staat.pForm = JSON.parse(JSON.stringify(x)); render(); } }, 'Wijzig'))
+      ))) : el('p', { class:'klein' }, 'Nog geen periodieke meldingen.'),
+    el('div', { style:'margin-top:12px' }, el('button', { class:'knop', onclick: () => { staat.pForm = { naam:'', titel:'', tekst:'', doel:{ type:'iedereen' }, dagen:[4], tijd:'17:00', actief:true }; render(); } }, 'Nieuwe periodieke melding')));
+  if (!p) return lijst;
+  const form = el('div', { class:'kaart' }, el('h2', {}, p.id ? 'Periodieke melding wijzigen' : 'Nieuwe periodieke melding'),
+    el('label', {}, 'Naam (alleen voor jezelf)'), el('input', { type:'text', value:p.naam, oninput: e => p.naam = e.target.value, placeholder:'Fijn weekend' }),
+    el('label', {}, 'Dagen'), el('div', { class:'chips' }, DAGEN.map((d,i) => el('span', { class:'chip' + (p.dagen.includes(i) ? ' aan':''), onclick: () => { const k = p.dagen.indexOf(i); k<0 ? p.dagen.push(i) : p.dagen.splice(k,1); render(); } }, d))),
+    el('label', {}, 'Tijd (Nederlandse tijd)'), el('input', { type:'time', value:p.tijd, oninput: e => p.tijd = e.target.value }),
+    el('label', {}, 'Naar'), doelKiezer(p.doel, render),
+    el('label', {}, 'Titel (optioneel)'), el('input', { type:'text', value:p.titel, oninput: e => p.titel = e.target.value }),
+    el('label', {}, 'Tekst — {naam} wordt de voornaam'), el('textarea', { oninput: e => p.tekst = e.target.value }, p.tekst),
+    el('div', { class:'rij', style:'margin-top:14px' },
+      el('button', { class:'knop', onclick: async () => {
+        if (!p.naam.trim() || !p.tekst.trim() || !p.dagen.length || !p.tijd) return melding('Vul naam, tekst, dagen en tijd in.', true);
+        try { await api(p.id ? '/planning/' + p.id : '/planning', { method: p.id ? 'PUT' : 'POST', body:p }); staat.pForm = null; await laad(); melding('Opgeslagen.'); } catch (e) { melding(e.message, true); } } }, 'Opslaan'),
+      el('button', { class:'knop grijs', onclick: () => { staat.pForm = null; render(); } }, 'Annuleren'),
+      p.id ? el('button', { class:'knop rood', onclick: async () => { if (confirm('Verwijderen?')) { await api('/planning/' + p.id, { method:'DELETE' }); staat.pForm = null; laad(); } } }, 'Verwijderen') : ''));
+  return el('div', {}, lijst, form);
+}
+
+function tabGroepen() {
+  const g = staat.gForm;
+  const lijst = el('div', { class:'kaart' }, el('h2', {}, 'Groepen'),
+    staat.groepen.length ? el('table', {}, staat.groepen.map(x => el('tr', {}, el('td', {}, x.naam),
+      el('td', { class:'klein' }, x.medewerkerIds.map(id => staat.medewerkers.find(m => m.id === id)).filter(Boolean).map(m => m.roepnaam || m.naam).join(', ')),
+      el('td', {}, el('button', { class:'knop grijs', onclick: () => { staat.gForm = JSON.parse(JSON.stringify(x)); render(); } }, 'Wijzig'))))) : el('p', { class:'klein' }, 'Nog geen groepen.'),
+    el('div', { style:'margin-top:12px' }, el('button', { class:'knop', onclick: () => { staat.gForm = { naam:'', medewerkerIds:[] }; render(); } }, 'Nieuwe groep')));
+  if (!g) return lijst;
+  const form = el('div', { class:'kaart' }, el('h2', {}, g.id ? 'Groep wijzigen' : 'Nieuwe groep'),
+    el('label', {}, 'Naam'), el('input', { type:'text', value:g.naam, oninput: e => g.naam = e.target.value, placeholder:'Monteurs' }),
+    el('label', {}, 'Leden'), el('div', { class:'chips' }, staat.medewerkers.map(m => el('span', { class:'chip' + (g.medewerkerIds.includes(m.id) ? ' aan':''), onclick: () => { const k = g.medewerkerIds.indexOf(m.id); k<0 ? g.medewerkerIds.push(m.id) : g.medewerkerIds.splice(k,1); render(); } }, m.roepnaam || m.naam))),
+    el('div', { class:'rij', style:'margin-top:14px' },
+      el('button', { class:'knop', onclick: async () => { if (!g.naam.trim()) return melding('Geef de groep een naam.', true);
+        try { await api(g.id ? '/groepen/' + g.id : '/groepen', { method: g.id ? 'PUT':'POST', body:g }); staat.gForm = null; await laad(); } catch (e) { melding(e.message, true); } } }, 'Opslaan'),
+      el('button', { class:'knop grijs', onclick: () => { staat.gForm = null; render(); } }, 'Annuleren'),
+      g.id ? el('button', { class:'knop rood', onclick: async () => { if (!confirm('Groep verwijderen?')) return; try { await api('/groepen/' + g.id, { method:'DELETE' }); staat.gForm = null; laad(); } catch (e) { melding(e.message, true); } } }, 'Verwijderen') : ''));
+  return el('div', {}, lijst, form);
+}
+
+function tabMedewerkers() {
+  return el('div', { class:'kaart' }, el('h2', {}, 'Medewerkers met meldingen aan'),
+    el('p', { class:'klein' }, 'Alleen wie de app heeft geopend en meldingen heeft toegestaan staat hier. De roepnaam wordt gebruikt voor {naam}.'),
+    el('table', {}, el('tr', {}, ['Naam in Ridder','Roepnaam','Toestellen'].map(h => el('th', {}, h))),
+      staat.medewerkers.map(m => el('tr', {}, el('td', {}, m.naam),
+        el('td', {}, el('input', { type:'text', value:m.roepnaam, placeholder:m.voornaam, onchange: async e => { await api(`/medewerkers/${m.id}/roepnaam`, { method:'PUT', body:{ roepnaam:e.target.value } }); laad(); } })),
+        el('td', {}, String(m.toestellen))))));
+}
+
+function tabLog() {
+  return el('div', { class:'kaart' }, el('h2', {}, 'Laatst verstuurd'),
+    staat.log.length ? el('table', {}, el('tr', {}, ['Tijd','Bron','Tekst','Ontvangers'].map(h => el('th', {}, h))),
+      staat.log.map(x => el('tr', {}, el('td', { class:'klein' }, x.tijd.replace('T',' ').slice(0,16)), el('td', { class:'klein' }, x.bron), el('td', {}, x.tekst), el('td', {}, `${x.ontvangers}${x.mislukt ? ` (${x.mislukt} mislukt)` : ''}`)))) : el('p', { class:'klein' }, 'Nog niets verstuurd.'));
+}
+
+const TABS = { verstuur:['Versturen', tabVerstuur], planning:['Periodiek', tabPlanning], groepen:['Groepen', tabGroepen], medewerkers:['Medewerkers', tabMedewerkers], log:['Logboek', tabLog] };
+function render() {
+  const open = document.activeElement; const id = open?.dataset?.id;
+  const nav = document.getElementById('nav'); nav.replaceChildren(...Object.entries(TABS).map(([k,[naam]]) => el('button', { class: staat.tab === k ? 'actief' : '', onclick: () => { staat.tab = k; render(); } }, naam)));
+  const main = document.getElementById('main'); main.replaceChildren();
+  if (staat.bericht) main.append(el('div', { class:'melding' + (staat.bericht.fout ? ' fout' : '') }, staat.bericht.tekst));
+  main.append(TABS[staat.tab][1]());
+}
+api('/info').then(i => { const b = document.getElementById('badge'); b.textContent = i.administratie.toUpperCase(); b.className = 'badge ' + i.administratie; });
+laad().catch(e => melding('Laden mislukt: ' + e.message, true));
+</script>
+</body>
+</html>
