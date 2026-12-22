@@ -147,29 +147,34 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              const _GroteE(),
-              // In het midden van het hele scherm, los van de balk en knoppen.
-              Center(
-                child: Semantics(
-                  label: 'Engine Energy',
-                  image: true,
-                  child: SvgPicture.asset(
-                    'assets/images/EngineEnergyLOGO_orange.svg',
-                    height: 30,
-                    colorFilter: const ColorFilter.mode(
-                      CupertinoColors.white,
-                      BlendMode.srcIn,
+              const InlogAchtergrond(),
+              // Horizontaal gecentreerd, iets boven het midden van het scherm.
+              Align(
+                alignment: const Alignment(0, -0.24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Semantics(
+                      label: 'Engine Energy',
+                      image: true,
+                      child: SvgPicture.asset(
+                        'assets/images/EngineEnergyLOGO_orange.svg',
+                        height: 30,
+                        colorFilter: const ColorFilter.mode(
+                          CupertinoColors.white,
+                          BlendMode.srcIn,
+                        ),
+                      ),
                     ),
-                  ),
+                    const SizedBox(height: 16),
+                    // Vaste hoogte, zodat het logo niet verspringt.
+                    SizedBox(
+                      height: 24,
+                      child: _isTest ? const Center(child: TestBadge()) : null,
+                    ),
+                  ],
                 ),
               ),
-              if (_isTest)
-                const Align(
-                  child: Padding(
-                    padding: EdgeInsets.only(top: 88),
-                    child: TestBadge(),
-                  ),
-                ),
               SafeArea(
                 child: Column(
                   children: [_bovenbalk(), const Spacer(), _knoppen()],
@@ -238,32 +243,6 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Het grote E-beeldmerk op de achtergrond, rechts van het scherm af. Schaalt
-/// mee met de hoogte, zodat het ook op kleine schermen boven de knop blijft.
-class _GroteE extends StatelessWidget {
-  const _GroteE();
-
-  @override
-  Widget build(BuildContext context) {
-    return ExcludeSemantics(
-      child: LayoutBuilder(
-        builder: (context, vlak) => Stack(
-          children: [
-            Positioned(
-              left: vlak.maxWidth * 0.246,
-              top: vlak.maxHeight * 0.178,
-              child: EngineE(
-                hoogte: vlak.maxHeight * 0.51,
-                onderkant: const Color(0xFF151517),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

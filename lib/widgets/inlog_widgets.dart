@@ -24,6 +24,59 @@ class InlogThema extends StatelessWidget {
   }
 }
 
+/// Zwarte mesh gradient met een subtiele oranje gloed: een paar grote, zachte
+/// kleurvlekken die in elkaar overlopen.
+class InlogAchtergrond extends StatelessWidget {
+  const InlogAchtergrond({super.key});
+
+  @override
+  Widget build(BuildContext context) => const RepaintBoundary(
+    child: CustomPaint(painter: _MeshPainter(), size: Size.infinite),
+  );
+}
+
+class _MeshPainter extends CustomPainter {
+  const _MeshPainter();
+
+  /// Midden en straal als deel van breedte en hoogte, en de kleur.
+  static const _vlekken = [
+    (Offset(0.05, 0.02), Size(0.95, 0.42), Color(0xB3242429)),
+    (Offset(1.05, 0.16), Size(1.00, 0.40), Color(0x38FF7A00)),
+    (Offset(0.62, 0.34), Size(0.70, 0.22), Color(0x80101012)),
+    (Offset(-0.10, 0.60), Size(0.90, 0.34), Color(0x2BC24A00)),
+    (Offset(0.95, 0.72), Size(0.85, 0.34), Color(0x99202025)),
+    (Offset(0.30, 1.02), Size(1.10, 0.30), Color(0xCC060607)),
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.clipRect(Offset.zero & size);
+    canvas.drawColor(inlogZwart, BlendMode.src);
+    for (final (midden, straal, kleur) in _vlekken) {
+      canvas.save();
+      canvas.translate(midden.dx * size.width, midden.dy * size.height);
+      canvas.scale(straal.width * size.width, straal.height * size.height);
+      canvas.drawCircle(
+        Offset.zero,
+        1,
+        Paint()
+          ..shader = RadialGradient(
+            // Vloeiend uitlopend, zonder zichtbare rand.
+            colors: [
+              for (final deel in const [1.0, 0.84, 0.5, 0.16, 0.0])
+                kleur.withValues(alpha: kleur.a * deel),
+            ],
+            stops: const [0, 0.25, 0.5, 0.75, 1],
+          ).createShader(Rect.fromCircle(center: Offset.zero, radius: 1)),
+      );
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MeshPainter oldDelegate) => false;
+}
+
 /// Het E-beeldmerk: oranje bovenkant, met een vrij te kiezen kleur voor de
 /// rest van de letter.
 class EngineE extends StatelessWidget {
@@ -68,6 +121,9 @@ Future<String?> probeerInloggen(Future<void> Function() inloggen) async {
   }
 }
 
+/// Volledig ronde zijkanten, ongeacht de hoogte van de knop.
+const inlogRonding = BorderRadius.all(Radius.circular(999));
+
 /// Brede inlogknop: icoon en tekst gecentreerd, met een laadindicator zolang
 /// [bezig] waar is.
 class InlogKnop extends StatelessWidget {
@@ -104,7 +160,7 @@ class InlogKnop extends StatelessWidget {
         child: Container(
           decoration: BoxDecoration(
             color: achtergrond,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: inlogRonding,
             border: randkleur == null
                 ? null
                 : Border.all(color: randkleur!, width: 1.5),
@@ -112,7 +168,7 @@ class InlogKnop extends StatelessWidget {
           child: CupertinoButton(
             minimumSize: const Size.fromHeight(58),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: inlogRonding,
             onPressed: onPressed,
             child: bezig
                 ? CupertinoActivityIndicator(color: voorgrond)

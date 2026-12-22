@@ -147,45 +147,53 @@ class _AnderAccountScreenState extends State<AnderAccountScreen> {
     return CupertinoPageScaffold(
       backgroundColor: inlogZwart,
       navigationBar: const CupertinoNavigationBar(
-        backgroundColor: inlogZwart,
+        backgroundColor: Color(0x00000000),
+        automaticBackgroundVisibility: false,
+        enableBackgroundFilterBlur: false,
         border: null,
         middle: Text('Ander account'),
         previousPageTitle: 'Terug',
       ),
-      child: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
-          children: [
-            if (isTest) ...[
-              const Center(child: TestBadge()),
-              const SizedBox(height: 24),
-            ],
-            if (_toonGoogle) ...[
-              InlogKnop(
-                tekst: 'Inloggen met Google',
-                icoon: SvgPicture.string(_googleLogoSvg, width: 22),
-                achtergrond: inlogZwart,
-                voorgrond: CupertinoColors.white,
-                randkleur: CupertinoColors.systemGrey4.resolveFrom(context),
-                bezig: _bezig == _Methode.google,
-                onPressed: _bezig != null
-                    ? null
-                    : () => _logIn(
-                        _Methode.google,
-                        AuthService.instance.loginWithGoogle,
-                      ),
-              ),
-              if (_fout case (_Methode.google, final melding)) ...[
-                const SizedBox(height: 12),
-                InlogFout(melding),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const InlogAchtergrond(),
+          SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+              children: [
+                if (isTest) ...[
+                  const Center(child: TestBadge()),
+                  const SizedBox(height: 24),
+                ],
+                if (_toonGoogle) ...[
+                  InlogKnop(
+                    tekst: 'Inloggen met Google',
+                    icoon: SvgPicture.string(_googleLogoSvg, width: 22),
+                    achtergrond: const Color(0x00000000),
+                    voorgrond: CupertinoColors.white,
+                    randkleur: CupertinoColors.systemGrey4.resolveFrom(context),
+                    bezig: _bezig == _Methode.google,
+                    onPressed: _bezig != null
+                        ? null
+                        : () => _logIn(
+                            _Methode.google,
+                            AuthService.instance.loginWithGoogle,
+                          ),
+                  ),
+                  if (_fout case (_Methode.google, final melding)) ...[
+                    const SizedBox(height: 12),
+                    InlogFout(melding),
+                  ],
+                  const SizedBox(height: 28),
+                  const _OfScheiding(),
+                  const SizedBox(height: 28),
+                ],
+                ..._monteurBlok(context),
               ],
-              const SizedBox(height: 28),
-              const _OfScheiding(),
-              const SizedBox(height: 28),
-            ],
-            ..._monteurBlok(context),
-          ],
-        ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -214,11 +222,11 @@ class _AnderAccountScreenState extends State<AnderAccountScreen> {
             color: CupertinoColors.systemGrey4.resolveFrom(context),
             width: 1.5,
           ),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: inlogRonding,
         ),
         child: CupertinoButton(
           minimumSize: const Size.fromHeight(58),
-          padding: const EdgeInsets.symmetric(horizontal: 18),
+          padding: const EdgeInsets.symmetric(horizontal: 24),
           onPressed: _bezig != null ? null : _kiesMonteur,
           child: Row(
             children: [
