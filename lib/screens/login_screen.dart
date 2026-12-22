@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kDebugMode, kReleaseMode;
 import 'package:flutter/services.dart'
     show Clipboard, ClipboardData, SystemUiOverlayStyle;
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../core/api/api_client.dart';
 import '../core/api/api_config.dart';
@@ -153,11 +154,21 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Image.asset(
-                      'assets/images/EngineEnergyLOGO_wit.png',
-                      width: 220,
-                      filterQuality: FilterQuality.medium,
-                      semanticLabel: 'Engine Energy',
+                    // Op brede schermen (tablet, browser) niet verder meegroeien.
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 400),
+                      child: FractionallySizedBox(
+                        widthFactor: 0.8,
+                        child: SvgPicture.asset(
+                          'assets/images/EngineEnergyLOGO_orange.svg',
+                          fit: BoxFit.fitWidth,
+                          semanticsLabel: 'Engine Energy',
+                          colorFilter: const ColorFilter.mode(
+                            CupertinoColors.white,
+                            BlendMode.srcIn,
+                          ),
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 20),
                     // Vaste hoogte, zodat het logo niet verspringt.
