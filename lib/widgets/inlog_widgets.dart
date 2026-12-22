@@ -92,7 +92,7 @@ class EngineE extends StatelessWidget {
         .padLeft(6, '0');
     return SvgPicture.string(
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="367 434 1198 1064">'
-      '<path fill="#FF9200" d="M575 759 636 543C655 479 713 434 783 434H1565'
+      '<path fill="#FBAF3F" d="M575 759 636 543C655 479 713 434 783 434H1565'
       'L1470 765 940 761Z"/>'
       '<path fill="#$kleur" d="M575 759H940L889 945H1419L1368 1128H837L787 '
       '1309H1316L1263 1498H367Z"/></svg>',

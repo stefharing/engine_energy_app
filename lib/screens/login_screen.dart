@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kDebugMode, kReleaseMode;
 import 'package:flutter/services.dart'
     show Clipboard, ClipboardData, SystemUiOverlayStyle;
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../core/api/api_client.dart';
 import '../core/api/api_config.dart';
@@ -154,19 +153,13 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Semantics(
-                      label: 'Engine Energy',
-                      image: true,
-                      child: SvgPicture.asset(
-                        'assets/images/EngineEnergyLOGO_orange.svg',
-                        height: 30,
-                        colorFilter: const ColorFilter.mode(
-                          CupertinoColors.white,
-                          BlendMode.srcIn,
-                        ),
-                      ),
+                    Image.asset(
+                      'assets/images/EngineEnergyLOGO_wit.png',
+                      width: 220,
+                      filterQuality: FilterQuality.medium,
+                      semanticLabel: 'Engine Energy',
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 20),
                     // Vaste hoogte, zodat het logo niet verspringt.
                     SizedBox(
                       height: 24,
