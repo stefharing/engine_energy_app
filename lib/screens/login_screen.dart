@@ -181,7 +181,16 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               SafeArea(
                 child: Column(
-                  children: [_bovenbalk(), const Spacer(), _knoppen()],
+                  children: [
+                    _bovenbalk(),
+                    const Spacer(),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: inlogMaxBreedte,
+                      ),
+                      child: _knoppen(),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -203,7 +212,7 @@ class _LoginScreenState extends State<LoginScreen> {
             child: const Icon(
               CupertinoIcons.ant,
               size: 18,
-              color: inlogGrijs,
+              color: CupertinoColors.white,
               semanticLabel: 'Debug',
             ),
           ),
@@ -271,14 +280,15 @@ class _EnvironmentToggle extends StatelessWidget {
       children: [
         const Text(
           'Testomgeving',
-          style: TextStyle(fontSize: 13, color: inlogGrijs),
+          style: TextStyle(fontSize: 13, color: CupertinoColors.white),
         ),
         Transform.scale(
           scale: 0.8,
           alignment: Alignment.centerRight,
           child: CupertinoSwitch(
             value: isTest,
-            activeTrackColor: inlogOranje,
+            // Zwart, want oranje valt weg tegen de boog.
+            activeTrackColor: inlogZwart,
             onChanged: enabled ? onChanged : null,
           ),
         ),

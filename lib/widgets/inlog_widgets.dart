@@ -9,6 +9,9 @@ const inlogOranje = Color(0xFFFF6B2B);
 const inlogZwart = Color(0xFF0B0B0C);
 const inlogGrijs = Color(0xFFB4B4BA);
 
+/// Knoppen en velden rekken op tablet en in de browser niet verder uit.
+const inlogMaxBreedte = 468.0;
+
 /// De inlogschermen zijn altijd donker, ook als het toestel licht staat.
 class InlogThema extends StatelessWidget {
   const InlogThema({super.key, required this.child});
@@ -18,63 +21,55 @@ class InlogThema extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return CupertinoTheme(
-      data: CupertinoTheme.of(context).copyWith(brightness: Brightness.dark),
+      data: CupertinoTheme.of(context).copyWith(
+        brightness: Brightness.dark,
+        // Terugknop en tekstknoppen in wit; blauw leest slecht op oranje.
+        primaryColor: CupertinoColors.white,
+      ),
       child: child,
     );
   }
 }
 
-/// Zwarte mesh gradient met een subtiele oranje gloed: een paar grote, zachte
-/// kleurvlekken die in elkaar overlopen.
+/// Zwarte achtergrond met een gloeiende oranje boog rechtsboven.
 class InlogAchtergrond extends StatelessWidget {
   const InlogAchtergrond({super.key});
 
   @override
   Widget build(BuildContext context) => const RepaintBoundary(
-    child: CustomPaint(painter: _MeshPainter(), size: Size.infinite),
+    child: CustomPaint(painter: _BoogPainter(), size: Size.infinite),
   );
 }
 
-class _MeshPainter extends CustomPainter {
-  const _MeshPainter();
-
-  /// Midden en straal als deel van breedte en hoogte, en de kleur.
-  static const _vlekken = [
-    (Offset(0.05, 0.02), Size(0.95, 0.42), Color(0xB3242429)),
-    (Offset(1.05, 0.16), Size(1.00, 0.40), Color(0x38FF7A00)),
-    (Offset(0.62, 0.34), Size(0.70, 0.22), Color(0x80101012)),
-    (Offset(-0.10, 0.60), Size(0.90, 0.34), Color(0x2BC24A00)),
-    (Offset(0.95, 0.72), Size(0.85, 0.34), Color(0x99202025)),
-    (Offset(0.30, 1.02), Size(1.10, 0.30), Color(0xCC060607)),
-  ];
+class _BoogPainter extends CustomPainter {
+  const _BoogPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.clipRect(Offset.zero & size);
-    canvas.drawColor(inlogZwart, BlendMode.src);
-    for (final (midden, straal, kleur) in _vlekken) {
-      canvas.save();
-      canvas.translate(midden.dx * size.width, midden.dy * size.height);
-      canvas.scale(straal.width * size.width, straal.height * size.height);
-      canvas.drawCircle(
-        Offset.zero,
-        1,
-        Paint()
-          ..shader = RadialGradient(
-            // Vloeiend uitlopend, zonder zichtbare rand.
-            colors: [
-              for (final deel in const [1.0, 0.84, 0.5, 0.16, 0.0])
-                kleur.withValues(alpha: kleur.a * deel),
-            ],
-            stops: const [0, 0.25, 0.5, 0.75, 1],
-          ).createShader(Rect.fromCircle(center: Offset.zero, radius: 1)),
-      );
-      canvas.restore();
-    }
+    // Een grote cirkel met het midden linksonder buiten beeld; alleen de rand
+    // gloeit. De straal reikt tot de hoek rechtsboven.
+    final midden = Offset(-0.25 * size.width, 0.92 * size.height);
+    final straal = (Offset(size.width, 0) - midden).distance;
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = const RadialGradient(
+          colors: [
+            inlogZwart,
+            inlogZwart,
+            Color(0xFF3A1703),
+            Color(0xFFC95400),
+            Color(0xFFFF9A1F),
+            Color(0xFFE06C00),
+            Color(0xFF5A2300),
+          ],
+          stops: [0, 0.66, 0.735, 0.80, 0.845, 0.90, 1],
+        ).createShader(Rect.fromCircle(center: midden, radius: straal)),
+    );
   }
 
   @override
-  bool shouldRepaint(_MeshPainter oldDelegate) => false;
+  bool shouldRepaint(_BoogPainter oldDelegate) => false;
 }
 
 /// Het E-beeldmerk: oranje bovenkant, met een vrij te kiezen kleur voor de
