@@ -76,7 +76,7 @@ class _LoginScreenState extends State<LoginScreen> {
         'loggedIn': AuthService.instance.isLoggedIn,
         'microsoftEnabled': MicrosoftAuthConfig.enabled,
         'googleEnabled': MicrosoftAuthConfig.googleEnabled,
-        'employeePickerVisible': true,
+        'employeePickerVisible': _isTest,
         'firebaseReady': FirebaseBootstrap.isReady,
         'firebaseSignedIn': FirebaseBootstrap.isSignedIn,
       },
