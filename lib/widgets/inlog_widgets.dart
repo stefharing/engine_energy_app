@@ -1,10 +1,52 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../core/api/api_config.dart';
 import '../core/auth/auth_service.dart';
 import '../core/firebase/firebase_bootstrap.dart';
 
 const inlogOranje = Color(0xFFFF6B2B);
+const inlogZwart = Color(0xFF0B0B0C);
+const inlogGrijs = Color(0xFFB4B4BA);
+
+/// De inlogschermen zijn altijd donker, ook als het toestel licht staat.
+class InlogThema extends StatelessWidget {
+  const InlogThema({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return CupertinoTheme(
+      data: CupertinoTheme.of(context).copyWith(brightness: Brightness.dark),
+      child: child,
+    );
+  }
+}
+
+/// Het E-beeldmerk: oranje bovenkant, met een vrij te kiezen kleur voor de
+/// rest van de letter.
+class EngineE extends StatelessWidget {
+  const EngineE({super.key, required this.hoogte, required this.onderkant});
+
+  final double hoogte;
+  final Color onderkant;
+
+  @override
+  Widget build(BuildContext context) {
+    final kleur = (onderkant.toARGB32() & 0xFFFFFF)
+        .toRadixString(16)
+        .padLeft(6, '0');
+    return SvgPicture.string(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="367 434 1198 1064">'
+      '<path fill="#FF9200" d="M575 759 636 543C655 479 713 434 783 434H1565'
+      'L1470 765 940 761Z"/>'
+      '<path fill="#$kleur" d="M575 759H940L889 945H1419L1368 1128H837L787 '
+      '1309H1316L1263 1498H367Z"/></svg>',
+      height: hoogte,
+    );
+  }
+}
 
 /// Voert [inloggen] uit en vertaalt een fout naar een leesbare melding.
 /// Geeft `null` terug als het inloggen is gelukt.

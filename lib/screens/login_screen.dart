@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kDebugMode, kReleaseMode;
-import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:flutter/services.dart'
+    show Clipboard, ClipboardData, SystemUiOverlayStyle;
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../core/api/api_client.dart';
@@ -11,7 +12,6 @@ import '../core/api/api_config.dart';
 import '../core/auth/auth_service.dart';
 import '../core/auth/microsoft_auth_config.dart';
 import '../core/firebase/firebase_bootstrap.dart';
-import '../widgets/engine_logo.dart';
 import '../widgets/inlog_widgets.dart';
 import 'ander_account_screen.dart';
 
@@ -139,135 +139,132 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = CupertinoTheme.brightnessOf(context) == Brightness.dark;
-
-    return CupertinoPageScaffold(
-      child: SafeArea(
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(left: 8, top: 8),
-                  child: CupertinoButton(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: const Size(44, 44),
-                    onPressed: _toonDebug,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          CupertinoIcons.ant,
-                          size: 16,
-                          color: CupertinoColors.secondaryLabel.resolveFrom(
-                            context,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Debug',
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: CupertinoColors.secondaryLabel.resolveFrom(
-                              context,
-                            ),
-                          ),
-                        ),
-                      ],
+    return InlogThema(
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: CupertinoPageScaffold(
+          backgroundColor: inlogZwart,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              const _GroteE(),
+              // In het midden van het hele scherm, los van de balk en knoppen.
+              Center(
+                child: Semantics(
+                  label: 'Engine Energy',
+                  image: true,
+                  child: SvgPicture.asset(
+                    'assets/images/EngineEnergyLOGO_orange.svg',
+                    height: 30,
+                    colorFilter: const ColorFilter.mode(
+                      CupertinoColors.white,
+                      BlendMode.srcIn,
                     ),
-                  ),
-                ),
-                const Spacer(),
-                _EnvironmentToggle(
-                  isTest: _isTest,
-                  enabled: !_bezig,
-                  onChanged: _setTestEnvironment,
-                ),
-              ],
-            ),
-            Expanded(
-              child: Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 32),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Center(child: EngineLogo(height: 64)),
-                      if (_isTest) ...[
-                        const SizedBox(height: 12),
-                        const Center(child: TestBadge()),
-                      ],
-                    ],
                   ),
                 ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (_fout != null) ...[
-                    InlogFout(_fout!),
-                    const SizedBox(height: 14),
-                  ],
-                  if (MicrosoftAuthConfig.enabled) ...[
-                    InlogKnop(
-                      tekst: 'Inloggen met Engine Energy account',
-                      icoon: const _EIcoon(),
-                      achtergrond: isDark
-                          ? CupertinoColors.white
-                          : CupertinoColors.black,
-                      voorgrond: isDark
-                          ? CupertinoColors.black
-                          : CupertinoColors.white,
-                      bezig: _bezig,
-                      onPressed: _bezig ? null : _inloggen,
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  CupertinoButton(
-                    onPressed: _bezig ? null : _openAnderAccount,
-                    child: Text(
-                      'Inloggen met een ander account',
-                      style: TextStyle(
-                        fontSize: 15,
-                        color: CupertinoColors.secondaryLabel.resolveFrom(
-                          context,
-                        ),
-                        decoration: TextDecoration.underline,
-                        decorationColor: CupertinoColors.secondaryLabel
-                            .resolveFrom(context),
-                      ),
-                    ),
+              if (_isTest)
+                const Align(
+                  child: Padding(
+                    padding: EdgeInsets.only(top: 88),
+                    child: TestBadge(),
                   ),
-                ],
+                ),
+              SafeArea(
+                child: Column(
+                  children: [_bovenbalk(), const Spacer(), _knoppen()],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
+      ),
+    );
+  }
+
+  Widget _bovenbalk() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 20, 0),
+      child: Row(
+        children: [
+          CupertinoButton(
+            padding: EdgeInsets.zero,
+            minimumSize: const Size(44, 44),
+            onPressed: _toonDebug,
+            child: const Icon(
+              CupertinoIcons.ant,
+              size: 18,
+              color: inlogGrijs,
+              semanticLabel: 'Debug',
+            ),
+          ),
+          const Spacer(),
+          _EnvironmentToggle(
+            isTest: _isTest,
+            enabled: !_bezig,
+            onChanged: _setTestEnvironment,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _knoppen() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_fout != null) ...[
+            InlogFout(_fout!),
+            const SizedBox(height: 14),
+          ],
+          if (MicrosoftAuthConfig.enabled) ...[
+            InlogKnop(
+              tekst: 'Inloggen met Engine Energy account',
+              icoon: const EngineE(hoogte: 17, onderkant: inlogZwart),
+              achtergrond: CupertinoColors.white,
+              voorgrond: inlogZwart,
+              bezig: _bezig,
+              onPressed: _bezig ? null : _inloggen,
+            ),
+            const SizedBox(height: 8),
+          ],
+          CupertinoButton(
+            onPressed: _bezig ? null : _openAnderAccount,
+            child: const Text(
+              'Inloggen met een ander account',
+              style: TextStyle(fontSize: 15, color: inlogGrijs),
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// Het E-beeldmerk uit het app-icoon, op een eigen zwart vlak zodat het ook op
-/// de witte knop (donkere modus) herkenbaar blijft.
-class _EIcoon extends StatelessWidget {
-  const _EIcoon();
+/// Het grote E-beeldmerk op de achtergrond, rechts van het scherm af. Schaalt
+/// mee met de hoogte, zodat het ook op kleine schermen boven de knop blijft.
+class _GroteE extends StatelessWidget {
+  const _GroteE();
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 30,
-      height: 30,
-      padding: const EdgeInsets.all(6),
-      decoration: BoxDecoration(
-        color: CupertinoColors.black,
-        borderRadius: BorderRadius.circular(7),
+    return ExcludeSemantics(
+      child: LayoutBuilder(
+        builder: (context, vlak) => Stack(
+          children: [
+            Positioned(
+              left: vlak.maxWidth * 0.246,
+              top: vlak.maxHeight * 0.178,
+              child: EngineE(
+                hoogte: vlak.maxHeight * 0.51,
+                onderkant: const Color(0xFF151517),
+              ),
+            ),
+          ],
+        ),
       ),
-      child: SvgPicture.asset('assets/images/EngineEnergyIcon_E.svg'),
     );
   }
 }
@@ -286,26 +283,23 @@ class _EnvironmentToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            'Testomgeving',
-            style: TextStyle(
-              fontSize: 14,
-              color: CupertinoColors.secondaryLabel.resolveFrom(context),
-            ),
-          ),
-          const SizedBox(width: 8),
-          CupertinoSwitch(
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Text(
+          'Testomgeving',
+          style: TextStyle(fontSize: 13, color: inlogGrijs),
+        ),
+        Transform.scale(
+          scale: 0.8,
+          alignment: Alignment.centerRight,
+          child: CupertinoSwitch(
             value: isTest,
             activeTrackColor: inlogOranje,
             onChanged: enabled ? onChanged : null,
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

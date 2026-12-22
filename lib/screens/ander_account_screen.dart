@@ -61,7 +61,10 @@ class _AnderAccountScreenState extends State<AnderAccountScreen> {
     }
   }
 
-  Future<void> _logIn(_Methode methode, Future<void> Function() inloggen) async {
+  Future<void> _logIn(
+    _Methode methode,
+    Future<void> Function() inloggen,
+  ) async {
     setState(() {
       _bezig = methode;
       _fout = null;
@@ -136,16 +139,22 @@ class _AnderAccountScreenState extends State<AnderAccountScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      InlogThema(child: Builder(builder: _inhoud));
+
+  Widget _inhoud(BuildContext context) {
     final isTest = ApiConfig.environment == ApiEnvironment.test;
     return CupertinoPageScaffold(
+      backgroundColor: inlogZwart,
       navigationBar: const CupertinoNavigationBar(
+        backgroundColor: inlogZwart,
+        border: null,
         middle: Text('Ander account'),
         previousPageTitle: 'Terug',
       ),
       child: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
+          padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
           children: [
             if (isTest) ...[
               const Center(child: TestBadge()),
@@ -155,10 +164,8 @@ class _AnderAccountScreenState extends State<AnderAccountScreen> {
               InlogKnop(
                 tekst: 'Inloggen met Google',
                 icoon: SvgPicture.string(_googleLogoSvg, width: 22),
-                achtergrond: CupertinoColors.systemBackground.resolveFrom(
-                  context,
-                ),
-                voorgrond: CupertinoColors.label.resolveFrom(context),
+                achtergrond: inlogZwart,
+                voorgrond: CupertinoColors.white,
                 randkleur: CupertinoColors.systemGrey4.resolveFrom(context),
                 bezig: _bezig == _Methode.google,
                 onPressed: _bezig != null
@@ -239,8 +246,8 @@ class _AnderAccountScreenState extends State<AnderAccountScreen> {
       const SizedBox(height: 12),
       InlogKnop(
         tekst: 'Inloggen als monteur',
-        achtergrond: inlogOranje,
-        voorgrond: CupertinoColors.black,
+        achtergrond: CupertinoColors.white,
+        voorgrond: inlogZwart,
         bezig: _bezig == _Methode.monteur,
         onPressed: _bezig != null || gekozen == null
             ? null
