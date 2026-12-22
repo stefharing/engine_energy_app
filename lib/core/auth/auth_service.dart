@@ -86,10 +86,11 @@ class AuthService {
     if (isLoggedIn) unawaited(PushService.instance.start());
   }
 
-  /// Zolang de oude medewerkerskeuze aanstaat blijft die werken (zonder
-  /// Microsoft-sessie, dus zonder gedeelde tussenopslag).
+  /// Een sessie via de monteurkeuze heeft geen Firebase-login (en dus geen
+  /// gedeelde tussenopslag); die telt alleen mee als
+  /// [MicrosoftAuthConfig.monteurSessieBewaren] aanstaat.
   bool get _hasMicrosoftSession =>
-      MicrosoftAuthConfig.medewerkerskeuzeTonen ||
+      MicrosoftAuthConfig.monteurSessieBewaren ||
       !MicrosoftAuthConfig.enabled || !FirebaseBootstrap.isReady || FirebaseBootstrap.isSignedIn;
 
   /// Logt in met het Microsoft-werkaccount en zoekt de bijbehorende monteur

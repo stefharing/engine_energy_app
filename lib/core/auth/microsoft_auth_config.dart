@@ -1,20 +1,19 @@
 /// Instellingen voor inloggen met een Microsoft-werkaccount (Entra ID) via
 /// Firebase Auth.
 class MicrosoftAuthConfig {
-  /// Hoofdschakelaar. Staat deze uit, dan toont het inlogscherm de oude
-  /// medewerkerskeuze en geen Microsoft-knop. Zet op `true` om Microsoft-login
-  /// weer in te schakelen (en het tenant-id hieronder in te vullen).
+  /// Hoofdschakelaar. Staat deze uit, dan toont het inlogscherm geen
+  /// Engine Energy-knop en blijft alleen de monteurkeuze over (achter
+  /// "Inloggen met een ander account").
   static const enabled = true;
 
-  /// Toont naast Microsoft ook de oude medewerkerskeuze (zonder wachtwoord),
-  /// ook in debug-builds. Staat uit: alleen Microsoft-login. De code blijft
-  /// bestaan; zet op `true` om de keuzelijst weer te tonen (bijvoorbeeld om te
-  /// ontwikkelen zonder Microsoft-account). Staat [enabled] uit, dan is de
-  /// keuzelijst er altijd.
-  static const medewerkerskeuzeTonen = false;
+  /// De monteurkeuze (zonder wachtwoord) staat altijd achter "Inloggen met een
+  /// ander account". Deze schakelaar bepaalt of zo'n sessie, die geen
+  /// Firebase-login heeft, een herstart van de app overleeft. Staat uit: na
+  /// een herstart moet de monteur opnieuw inloggen.
+  static const monteurSessieBewaren = false;
 
-  /// Toont naast Microsoft een knop "Inloggen met Google", voor medewerkers
-  /// zonder Microsoft-werkaccount. Het Google-adres moet in Ridder aan de
+  /// Toont achter "Inloggen met een ander account" een Google-knop, voor
+  /// medewerkers zonder Microsoft-werkaccount. Het Google-adres moet in Ridder aan de
   /// medewerker gekoppeld zijn, en (voor Firestore) op de toegestane lijst
   /// staan; zie `firestore.rules`. Vereist dat Google als aanmeldmethode is
   /// ingeschakeld in de Firebase-console.
