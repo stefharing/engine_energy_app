@@ -216,30 +216,6 @@ class _DeclaratieFormScreenState extends State<DeclaratieFormScreen> {
 
   // ------------------------------------------------------------ keuzes
 
-  Future<void> _kiesBetaalwijze() async {
-    await showCupertinoModalPopup<void>(
-      context: context,
-      builder: (ctx) => CupertinoActionSheet(
-        title: const Text('Hoe heb je betaald?'),
-        actions: [
-          for (final b in Betaalwijze.values)
-            CupertinoActionSheetAction(
-              isDefaultAction: b == _betaalwijze,
-              onPressed: () {
-                setState(() => _betaalwijze = b);
-                Navigator.of(ctx).pop();
-              },
-              child: Text(b.label),
-            ),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          onPressed: () => Navigator.of(ctx).pop(),
-          child: const Text('Annuleren'),
-        ),
-      ),
-    );
-  }
-
   Future<void> _kiesDatum() async {
     var tijdelijk = _datum;
     await showCupertinoModalPopup<void>(
@@ -628,75 +604,123 @@ class _DeclaratieFormScreenState extends State<DeclaratieFormScreen> {
   }
 }
 
-/// Pil-vormige keuzeknop (zelfde stijl als Week | Maand in het urenoverzicht).
+/// Betaalwijze kiezen uit tegels, twee naast elkaar: alle opties blijven in
+/// beeld en ook de langere namen passen op een smal toestel.
 class _BetaalKiezer extends StatelessWidget {
   const _BetaalKiezer({required this.waarde, required this.onKies});
 
   final Betaalwijze waarde;
   final ValueChanged<Betaalwijze> onKies;
 
+  static const _tussenruimte = 10.0;
+
   @override
   Widget build(BuildContext context) {
-    final opties = Betaalwijze.values;
-    final index = opties.indexOf(waarde);
-
-    return Container(
-      height: 52,
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: AppColors.card.resolveFrom(context),
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(
-          color: CupertinoColors.separator.resolveFrom(context),
-          width: 0.5,
-        ),
-      ),
-      child: Stack(
-        children: [
-          AnimatedAlign(
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOut,
-            alignment: Alignment(
-              opties.length == 1 ? 0 : -1 + 2 * index / (opties.length - 1),
-              0,
-            ),
-            child: FractionallySizedBox(
-              widthFactor: 1 / opties.length,
-              heightFactor: 1,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: AppColors.accent,
-                  borderRadius: BorderRadius.circular(22),
-                ),
-              ),
-            ),
-          ),
-          Row(
-            children: [
-              for (final b in opties)
+    const opties = Betaalwijze.keuzes;
+    return Column(
+      children: [
+        for (var i = 0; i < opties.length; i += 2) ...[
+          if (i > 0) const SizedBox(height: _tussenruimte),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: _tegel(opties[i])),
+                const SizedBox(width: _tussenruimte),
                 Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => onKies(b),
-                    child: Center(
-                      child: Text(
-                        b.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: b == waarde
-                              ? CupertinoColors.white
-                              : CupertinoColors.secondaryLabel.resolveFrom(context),
-                        ),
-                      ),
-                    ),
-                  ),
+                  child: i + 1 < opties.length
+                      ? _tegel(opties[i + 1])
+                      : const SizedBox.shrink(),
                 ),
-            ],
+              ],
+            ),
           ),
         ],
+      ],
+    );
+  }
+
+  Widget _tegel(Betaalwijze b) => _BetaalTegel(
+    betaalwijze: b,
+    gekozen: b == waarde,
+    onTap: () => onKies(b),
+  );
+}
+
+class _BetaalTegel extends StatelessWidget {
+  const _BetaalTegel({
+    required this.betaalwijze,
+    required this.gekozen,
+    required this.onTap,
+  });
+
+  final Betaalwijze betaalwijze;
+  final bool gekozen;
+  final VoidCallback onTap;
+
+  IconData get _icoon => switch (betaalwijze) {
+    Betaalwijze.betaalpas => CupertinoIcons.building_2_fill,
+    Betaalwijze.prive => CupertinoIcons.person_fill,
+    Betaalwijze.creditcardWim ||
+    Betaalwijze.creditcardRobert ||
+    Betaalwijze.creditcard => CupertinoIcons.creditcard_fill,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final kaart = AppColors.card.resolveFrom(context);
+    return Semantics(
+      button: true,
+      inMutuallyExclusiveGroup: true,
+      checked: gekozen,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: gekozen
+                ? Color.alphaBlend(
+                    AppColors.accent.withValues(alpha: 0.14),
+                    kaart,
+                  )
+                : kaart,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: gekozen
+                  ? AppColors.accent
+                  : AppColors.border.resolveFrom(context),
+              width: 1.5,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                _icoon,
+                size: 20,
+                color: gekozen
+                    ? AppColors.accent
+                    : CupertinoColors.secondaryLabel.resolveFrom(context),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  betaalwijze.label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: CupertinoColors.label.resolveFrom(context),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

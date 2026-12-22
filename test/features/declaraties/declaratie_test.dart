@@ -52,6 +52,26 @@ void main() {
     expect(Betaalwijze.fromName('iets-anders'), Betaalwijze.betaalpas);
   });
 
+  test('creditcard is gesplitst in Wim en Robert', () {
+    expect(Betaalwijze.keuzes.map((b) => b.label), [
+      'Betaalpas EE',
+      'Privérekening',
+      'Creditcard Wim',
+      'Creditcard Robert',
+    ]);
+    for (final b in Betaalwijze.keuzes) {
+      expect(Betaalwijze.fromName(b.name), b);
+    }
+  });
+
+  test('bewaarde declaratie met oude creditcard blijft Creditcard', () {
+    final d = Declaratie.fromJson({
+      ...maak('a').toJson(),
+      'betaalwijze': 'creditcard',
+    });
+    expect(d.regelOmschrijving, 'Tanken · Creditcard · Bon 200052.1');
+  });
+
   test('store: bewaren, vervangen, sorteren en per monteur gescheiden', () async {
     final store = DeclaratieStore.instance;
     await store.bewaar(6, maak('oud', aangemaakt: DateTime(2026, 10, 1)));
