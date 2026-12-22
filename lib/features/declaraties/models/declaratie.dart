@@ -3,11 +3,19 @@
 /// monteur, via Nmbrs). Het label gaat mee in de omschrijving naar Ridder.
 enum Betaalwijze {
   betaalpas('Betaalpas EE'),
-  creditcard('Creditcard'),
-  prive('Privérekening');
+  prive('Privérekening'),
+  creditcardWim('Creditcard Wim'),
+  creditcardRobert('Creditcard Robert'),
+
+  /// Van vóór de splitsing in Wim en Robert. Niet meer te kiezen, maar nog
+  /// nodig voor declaraties die al op een toestel bewaard staan.
+  creditcard('Creditcard');
 
   const Betaalwijze(this.label);
   final String label;
+
+  /// De betaalwijzen die de monteur kan kiezen, in de volgorde op het scherm.
+  static const keuzes = [betaalpas, prive, creditcardWim, creditcardRobert];
 
   static Betaalwijze fromName(String? name) => values.firstWhere(
     (b) => b.name == name,
