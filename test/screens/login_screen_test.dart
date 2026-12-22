@@ -3,7 +3,6 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:engine_energy_app/core/api/api_client.dart';
-import 'package:engine_energy_app/core/api/api_config.dart';
 import 'package:engine_energy_app/core/auth/auth_service.dart';
 import 'package:engine_energy_app/screens/login_screen.dart';
 import 'package:flutter/cupertino.dart';
@@ -57,8 +56,6 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
-    ApiConfig.environment = ApiEnvironment.test;
-    addTearDown(() => ApiConfig.environment = ApiEnvironment.live);
     ridder = _NepRidder();
     ApiClient.instance.serviceRemoteDio.httpClientAdapter = ridder;
     AuthService.instance.isLoggedInListenable.value = false;
@@ -122,15 +119,6 @@ void main() {
     await tester.tap(find.byType(CupertinoNavigationBarBackButton));
     await tester.pumpAndSettle();
     expect(find.text(_hoofdknop), findsOneWidget);
-  });
-
-  testWidgets('live is er geen monteurkeuze', (tester) async {
-    ApiConfig.environment = ApiEnvironment.live;
-    await start(tester);
-    await openAnderAccount(tester);
-    expect(find.text('Inloggen met Google'), findsOneWidget);
-    expect(find.text('Kies een monteur'), findsNothing);
-    expect(find.text('Inloggen als monteur'), findsNothing);
   });
 
   testWidgets('monteur kiezen logt in en sluit de pagina', (tester) async {

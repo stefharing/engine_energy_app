@@ -10,8 +10,8 @@ import '../widgets/inlog_widgets.dart';
 
 enum _Methode { google, monteur }
 
-/// Inloggen zonder Engine Energy-account: met Google, of (alleen in de
-/// testomgeving) door een monteur uit de lijst te kiezen. Bereikbaar via de link onderaan het inlogscherm.
+/// Inloggen zonder Engine Energy-account: met Google, of door een monteur uit
+/// de lijst te kiezen. Bereikbaar via de link onderaan het inlogscherm.
 class AnderAccountScreen extends StatefulWidget {
   const AnderAccountScreen({super.key});
 
@@ -34,15 +34,10 @@ class _AnderAccountScreenState extends State<AnderAccountScreen> {
   static bool get _toonGoogle =>
       MicrosoftAuthConfig.enabled && MicrosoftAuthConfig.googleEnabled;
 
-  /// De monteurkeuze vraagt geen wachtwoord en is er daarom alleen in de
-  /// testomgeving, nooit in de live administratie.
-  static bool get _toonMonteurs =>
-      ApiConfig.environment == ApiEnvironment.test;
-
   @override
   void initState() {
     super.initState();
-    if (_toonMonteurs) _laadMonteurs();
+    _laadMonteurs();
   }
 
   Future<void> _laadMonteurs() async {
@@ -196,13 +191,11 @@ class _AnderAccountScreenState extends State<AnderAccountScreen> {
                         const SizedBox(height: 12),
                         InlogFout(melding),
                       ],
+                      const SizedBox(height: 28),
+                      const _OfScheiding(),
+                      const SizedBox(height: 28),
                     ],
-                    if (_toonGoogle && _toonMonteurs) ...const [
-                      SizedBox(height: 28),
-                      _OfScheiding(),
-                      SizedBox(height: 28),
-                    ],
-                    if (_toonMonteurs) ..._monteurBlok(context),
+                    ..._monteurBlok(context),
                   ],
                 ),
               ),

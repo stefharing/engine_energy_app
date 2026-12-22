@@ -2,12 +2,12 @@
 /// Firebase Auth.
 class MicrosoftAuthConfig {
   /// Hoofdschakelaar. Staat deze uit, dan toont het inlogscherm geen
-  /// Engine Energy-knop en geen Google-knop. Dan blijft alleen de
-  /// monteurkeuze over, en die is er alleen in de testomgeving.
+  /// Engine Energy-knop en blijft alleen de monteurkeuze over (achter
+  /// "Inloggen met een ander account").
   static const enabled = true;
 
-  /// De monteurkeuze (zonder wachtwoord) staat alleen in de testomgeving achter
-  /// "Inloggen met een ander account". Deze schakelaar bepaalt of zo'n sessie, die geen
+  /// De monteurkeuze (zonder wachtwoord) staat altijd achter "Inloggen met een
+  /// ander account". Deze schakelaar bepaalt of zo'n sessie, die geen
   /// Firebase-login heeft, een herstart van de app overleeft. Staat uit: na
   /// een herstart moet de monteur opnieuw inloggen.
   static const monteurSessieBewaren = false;
